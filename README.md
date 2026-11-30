@@ -264,7 +264,7 @@ While rejections continue, the server logs a misconfig warning at most once ever
 | `aiven_pg_bouncer_update` | Update a PgBouncer connection pool |
 | `aiven_pg_bouncer_delete` | Delete a PgBouncer connection pool |
 | `aiven_pg_read` | Run a read-only SQL query |
-| `aiven_pg_write` | Run a write SQL statement (INSERT, UPDATE, DELETE, CREATE TABLE, etc.) |
+| `aiven_pg_write` | Run a write SQL statement (INSERT, UPDATE, DELETE, CREATE TABLE, CREATE EXTENSION, etc.) |
 | `aiven_pg_optimize_query` | AI-powered query optimization (EverSQL) |
 
 ### Applications
@@ -280,6 +280,18 @@ While rejections continue, the server logs a misconfig warning at most once ever
 | `aiven_vcs_integration_repository_branch_list` | List repository branches and their current commit SHAs |
 | `aiven_vcs_integration_repository_container_manifest_files_list` | Find candidate Containerfile, Dockerfile, and Compose manifests |
 | `aiven_vcs_integration_repository_scan_container_manifest` | Derive candidate Aiven service configurations from a Containerfile, Dockerfile, or supported parts of a Compose file |
+
+### Integrations
+
+| Tool | Description |
+|---|---|
+| `aiven_service_integration_list` | List service integrations |
+| `aiven_service_integration_create` | Create a service integration |
+| `aiven_service_integration_get` | Get service integration details |
+| `aiven_service_integration_update` | Update a service integration |
+| `aiven_service_integration_delete` | Delete a service integration |
+| `aiven_integration_types_list` | List available integration types and their valid source/destination service types |
+| `aiven_integration_endpoint_types_list` | List available integration endpoint types (e.g. Datadog, Prometheus, rsyslog) |
 
 ### Context Catalog
 
