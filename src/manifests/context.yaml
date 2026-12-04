@@ -32,7 +32,7 @@ tools:
           type: array
           items:
             type: string
-          description: Source, for example `kafka`, `postgres` or `s3`.
+          description: Source system of the asset, one of `PostgreSQL`, `MySQL`, `ClickHouse`, `Kafka`, `Kafka Connect` or `OpenSearch`. Matching is case-insensitive and accepts prefixes such as `postgres`. Write `Kafka Connect` with the space, because `kafka-connect` or `kafkaconnect` matches `Kafka`.
         tags:
           type: array
           items:
@@ -64,7 +64,11 @@ tools:
       required: [organization_id]
     manual_strict: true
     description: |
-      Search and retrieve assets in the Aiven context catalog. Use `query` to search by name, `id` or `urn` to retrieve an asset, or the filter fields to narrow the results. Use `limit` and `offset` for pagination.
+      Find data assets across every project and service of an organization in one call: tables, topics, indexes and connectors in PostgreSQL, MySQL, ClickHouse, Apache Kafka, Kafka Connect and OpenSearch services. Search by name, description, tag, type or source.
+
+      Prefer this tool over listing services and calling a per-service tool on each one when the user asks to find, count or describe data and does not name a single service, or asks about descriptions or tags. For live state of one service, such as row data, topic configuration or index settings, use the per-service tools.
+
+      Use `query` to search by name, `id` or `urn` to retrieve an asset, or the filter fields to narrow the results. Use `limit` and `offset` for pagination.
       `metadata_filters` only applies together with `query`, e.g {
         "query": "orders",
         "metadata_filters": [
@@ -74,7 +78,7 @@ tools:
 
       Responses may suggest follow-up actions. Only call the `aiven_context_*` tools. To pass an asset from a response to another tool, use its `urn` value or its `id`.
 
-      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization.
+      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization. On `context_catalog_not_enabled`, tell the user that Aiven context is not enabled for the organization and point them to https://aiven.io/blog/introducing-aiven-context#aiven-context-early-preview for more information.
 
   - name: aiven_context_get_lineage
     method: POST
@@ -108,11 +112,13 @@ tools:
       required: [organization_id]
     manual_strict: true
     description: |
-      Fetch upstream and downstream relationships for an asset in the Aiven context catalog. Identify the asset with `asset_id` or `urn`, and use `direction` and `depth` to control the traversal.
+      Trace data lineage for a table, topic, index or connector: where its data comes from (upstream) and what consumes it (downstream), across services. Use it for questions like "what feeds this table?", "which connectors read from this topic?" or "what breaks if this table changes?".
+
+      Identify the asset with `asset_id` or `urn`, from `aiven_context_search_assets` if you do not have one. Use `direction` and `depth` to control the traversal.
 
       Responses may suggest follow-up actions. Only call the `aiven_context_*` tools. To pass an asset from a response to another tool, use its `urn` value or its `id`.
 
-      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization.
+      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization. On `context_catalog_not_enabled`, tell the user that Aiven context is not enabled for the organization and point them to https://aiven.io/blog/introducing-aiven-context#aiven-context-early-preview for more information.
 
   - name: aiven_context_update_tags
     method: POST
@@ -149,7 +155,7 @@ tools:
 
       Responses may suggest follow-up actions. Only call the `aiven_context_*` tools. To pass an asset from a response to another tool, use its `urn` value or its `id`.
 
-      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization.
+      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization. On `context_catalog_not_enabled`, tell the user that Aiven context is not enabled for the organization and point them to https://aiven.io/blog/introducing-aiven-context#aiven-context-early-preview for more information.
 
   - name: aiven_context_update_description
     method: POST
@@ -181,4 +187,4 @@ tools:
 
       Responses may suggest follow-up actions. Only call the `aiven_context_*` tools. To pass an asset from a response to another tool, use its `urn` value or its `id`.
 
-      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization.
+      `organization_id` is the `organization_id` of a project from `aiven_project_list`. The tool works only for organizations with the Aiven context catalog enabled. On a `context_catalog_not_enabled` or `context_service_not_found` error, do not call other `aiven_context_*` tools for that organization. On `context_catalog_not_enabled`, tell the user that Aiven context is not enabled for the organization and point them to https://aiven.io/blog/introducing-aiven-context#aiven-context-early-preview for more information.
