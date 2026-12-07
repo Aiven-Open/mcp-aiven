@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ApiToolConfig } from '../types.js';
+import { AIVEN_CONTACT_URL } from '../config.js';
 
 /**
  * Cloud filtering and sorting for `aiven_service_type_plans`.
@@ -43,13 +44,28 @@ const plansFilterSchema = z.object({
 export function plansConfigOverrides(
   toolName: string,
   baseSchema: z.ZodType
-): Partial<Pick<ApiToolConfig, 'inputSchema' | 'preFilter' | 'clientOnlyParams'>> {
+): Partial<Pick<ApiToolConfig, 'inputSchema' | 'preFilter' | 'guidance' | 'clientOnlyParams'>> {
   if (toolName !== PLANS_TOOL_NAME) return {};
   return {
     inputSchema: extendPlansSchema(baseSchema),
     preFilter: preparePlansResponse,
+    guidance: plansGuidance,
     clientOnlyParams: [CLOUD_PARAM, SORT_BY_PARAM, SORT_ORDER_PARAM],
   };
+}
+
+/** Request-only application regions are absent from `regions`, and the API names no way to get them. */
+export const APPLICATION_REGIONS_GUIDANCE =
+  "Clouds missing from a plan's `regions` are request-only for applications in this project. " +
+  'If the user wants one, tell them it can be enabled by contacting the sales team at ' +
+  `${AIVEN_CONTACT_URL}, and offer a listed cloud instead. Do not mention this when the user's cloud is listed.`;
+
+function plansGuidance(args: Record<string, unknown>): string | undefined {
+  if (args['service_type'] !== 'application') return undefined;
+  // Without a cloud filter the response has no `regions` for the guidance to refer to.
+  const parsed = plansFilterSchema.safeParse(args);
+  const cloudFilters = parsed.success ? normalizeCloudFilters(parsed.data.cloud) : [];
+  return cloudFilters.length > 0 ? APPLICATION_REGIONS_GUIDANCE : undefined;
 }
 
 function extendPlansSchema(baseSchema: z.ZodType): z.ZodType {

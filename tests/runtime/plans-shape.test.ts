@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { loadApiTools } from '../../src/tools/registry.js';
+import { APPLICATION_REGIONS_GUIDANCE } from '../../src/tools/plans-shape.js';
 import type { AivenClient } from '../../src/client.js';
 import type { ToolDefinition, ToolResult } from '../../src/types.js';
 
@@ -84,6 +85,37 @@ describe('aiven_service_type_plans', () => {
       }))
     );
     expect(resultText(result).length).toBeLessThan(3000);
+  });
+
+  it('tells agents about request-only application regions before the response', async () => {
+    const tool = plansTool(createClient(planFixture(3)));
+
+    const text = resultText(
+      await tool.handler({ ...baseArgs, service_type: 'application', cloud: 'aws-eu-' })
+    );
+
+    expect(text.startsWith(`Trusted server guidance:\n${APPLICATION_REGIONS_GUIDANCE}`)).toBe(true);
+    expect(text.indexOf('https://aiven.io/contact')).toBeLessThan(
+      text.indexOf('<untrusted-aiven-response-')
+    );
+  });
+
+  it('adds no region guidance for applications without a cloud filter', async () => {
+    const tool = plansTool(createClient(planFixture(3)));
+
+    const text = resultText(await tool.handler({ ...baseArgs, service_type: 'application' }));
+
+    expect(text).not.toContain('Trusted server guidance');
+    expect(text).not.toContain('https://aiven.io/contact');
+  });
+
+  it('adds no region guidance for other service types', async () => {
+    const tool = plansTool(createClient(planFixture(3)));
+
+    const text = resultText(await tool.handler({ ...baseArgs, cloud: 'aws-eu-' }));
+
+    expect(text).not.toContain('Trusted server guidance');
+    expect(text).not.toContain('https://aiven.io/contact');
   });
 
   it('keeps search and offset paging over plan names', async () => {

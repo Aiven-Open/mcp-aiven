@@ -8,6 +8,7 @@ export const VERSION = pkg.version;
 export const API_ORIGIN = process.env['AIVEN_API_ORIGIN'] ?? 'https://api.aiven.io';
 export const API_BASE_URL = `${API_ORIGIN}/v1`;
 export const HOST = process.env['MCP_HOST'] ?? 'https://mcp.aiven.live';
+export const AIVEN_CONTACT_URL = 'https://aiven.io/contact';
 
 /** HTTP POST /mcp rate limit (per bearer token hash). */
 export interface HttpMcpRateLimitConfig {

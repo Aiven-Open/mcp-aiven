@@ -197,6 +197,9 @@ export interface ApiToolConfig {
   postProcess?:
     | ((data: Record<string, unknown>, args: Record<string, unknown>) => Record<string, unknown>)
     | undefined;
+  /** Server-authored guidance placed before the untrusted response. It must not echo values from
+   *  the response or the input args. */
+  guidance?: ((args: Record<string, unknown>) => string | undefined) | undefined;
   /** Input params consumed client-side (by preFilter or postProcess) — never forwarded to the Aiven API. */
   clientOnlyParams?: readonly string[] | undefined;
 }

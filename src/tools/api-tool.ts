@@ -9,7 +9,7 @@ import type {
 import { toolSuccess, toolErrorWithRequestId } from '../types.js';
 import { errorMessage } from '../errors.js';
 import { redactSensitiveData } from '../security.js';
-import { wrapUntrustedResponse } from '../untrusted.js';
+import { wrapUntrustedResponse, wrapUntrustedResponseWithGuidance } from '../untrusted.js';
 import { applyResponseFilter, extendSchemaWithSearch, SEARCH_PARAMS } from './response-filter.js';
 
 function extractPathParams(path: string): Set<string> {
@@ -134,7 +134,13 @@ export function createApiTool(config: ApiToolConfig, client: AivenClient): ToolD
 
         const processed = config.postProcess ? config.postProcess(filtered, args) : filtered;
 
-        return toolSuccess(wrapUntrustedResponse(processed), config.name);
+        const guidance = config.guidance?.(args);
+        return toolSuccess(
+          guidance
+            ? wrapUntrustedResponseWithGuidance(guidance, processed)
+            : wrapUntrustedResponse(processed),
+          config.name
+        );
       } catch (err) {
         return toolErrorWithRequestId(errorMessage(err), context?.requestId);
       }
