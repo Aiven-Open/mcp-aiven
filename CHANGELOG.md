@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.21.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.21.0...v1.21.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **applications:** Fix the wrong button label reference ([#201](https://github.com/Aiven-Open/mcp-aiven/issues/201)) ([d07c8ee](https://github.com/Aiven-Open/mcp-aiven/commit/d07c8eed0ad623cbe2c811384c32ef0e17a37253))
+* **applications:** Tell agents about request-only regions [APP-634] ([#207](https://github.com/Aiven-Open/mcp-aiven/issues/207)) ([62243dc](https://github.com/Aiven-Open/mcp-aiven/commit/62243dc9e95aee31419459f3eeaa54cc46353ea7))
+* **context:** steer agents to the catalog for cross-service search ([#206](https://github.com/Aiven-Open/mcp-aiven/issues/206)) ([3b00499](https://github.com/Aiven-Open/mcp-aiven/commit/3b0049922e25e3b463e5451be5d285cbd9113f25))
+* never forward an X-MCP-Client value the Aiven API rejects ([#205](https://github.com/Aiven-Open/mcp-aiven/issues/205)) ([a12f6fc](https://github.com/Aiven-Open/mcp-aiven/commit/a12f6fcc38a5d2d3fa02f328dbd9090f8641dbf0))
+* update list of supported tools ([#204](https://github.com/Aiven-Open/mcp-aiven/issues/204)) ([cd17ddc](https://github.com/Aiven-Open/mcp-aiven/commit/cd17ddc41bfe05e028dd7538192be9ecf065e902))
+
 ## [1.21.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.20.0...v1.21.0) (2026-11-19)
 
 
