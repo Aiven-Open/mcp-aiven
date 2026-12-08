@@ -33,6 +33,8 @@ tools:
     description: |
       List clouds available for a project (regions/providers Aiven supports for deployment). Requires a valid `project` from `aiven_project_list`.
 
+      **Not the source of truth for where a service can run.** A cloud listed here may not be offered for a given service type or plan. Take the clouds a service can use from the plan's `regions` in `aiven_service_type_plans` with a `cloud` filter.
+
       Each cloud entry contains:
       - cloud_name: Region identifier used in APIs (e.g. `aws-eu-west-1`, `google-europe-west1`)
       - cloud_description: Human-readable region label
@@ -51,7 +53,7 @@ tools:
     description: |
       List available plans for a service type. Requires `project` — use `aiven_project_list` first if unknown.
 
-      Use `search` to narrow by plan name (e.g. `startup`). Use `cloud` to see where plans run and what they cost: it takes one or more case-insensitive substrings of cloud names (e.g. `["aws-eu-", "google-europe-"]`). A string that is a JSON array of strings is read as that array. Plans offered in none of the matching clouds are omitted, so `total` and pagination reflect the narrowed list. Get cloud names from `aiven_list_project_clouds` when the user describes a geography rather than a cloud.
+      Use `search` to narrow by plan name (e.g. `startup`). Use `cloud` to see where plans run and what they cost: it takes one or more case-insensitive substrings of cloud names (e.g. `["aws-eu-", "google-europe-"]`). A string that is a JSON array of strings is read as that array. Plans offered in none of the matching clouds are omitted, so `total` and pagination reflect the narrowed list. When the user describes a geography rather than a cloud, use `cloud: "-"` to see every cloud the plans run in, and pick the matching ones from `regions`.
 
       **`sort_by: "min_price"` requires at least one `cloud` filter and returns an error without it.** With `cloud`, it sorts by each plan's lowest hourly price in the matching regions. `sort_order` is `asc` by default or `desc`.
 
@@ -89,7 +91,7 @@ tools:
     description: |
       Get pricing for a specific service plan in a specific cloud region. Returns hourly USD price.
 
-      Use `aiven_service_type_plans` to list available plans, and `aiven_list_project_clouds` to list available clouds.
+      Use `aiven_service_type_plans` to list available plans, with a `cloud` filter (or `cloud: "-"` for every cloud) to see the clouds each plan runs in.
 
   - name: aiven_service_create
     method: POST
@@ -105,7 +107,9 @@ tools:
     description: |
       Create a new Aiven service. Always call `aiven_service_type_plans` first, present plans to the user, and let them choose before creating. Do not pick a plan yourself.
 
-      **Cloud (`cloud`) — never guess or silently default.** After the user picks a plan, call `aiven_service_type_plans` with `search` set to that plan and `cloud` set to the user's cloud or geography constraint, show the matching cloud names and `price_usd` from the plan's `regions`, and **ask which cloud they want**. Do not choose a cloud on the user's behalf (e.g. do not default to `do-fra`). If the user has no constraint or the clouds are unclear, call `aiven_list_project_clouds` and still require an **explicit user choice** unless they told you to use a specific cloud or the project's default.
+      **Cloud (`cloud`) — never guess or silently default.** After the user picks a plan, call `aiven_service_type_plans` with `search` set to that plan and `cloud` set to the user's cloud or geography constraint, show the matching cloud names and `price_usd` from the plan's `regions`, and **ask which cloud they want**. Do not choose a cloud on the user's behalf (e.g. do not default to `do-fra`). If the user has no constraint or the clouds are unclear, call `aiven_service_type_plans` with `cloud: "-"` to see every cloud the plan runs in, and still require an **explicit user choice** unless they told you to use a specific cloud or the project's default.
+
+      **Application clouds:** other cloud providers and regions can be enabled for applications by contacting the sales team at https://aiven.io/contact. Mention this only if the user asks for a cloud the plan does not list.
 
       **Compose repository-scan workflow:** This tool does not accept a Compose file. `aiven_vcs_integration_repository_scan_container_manifest` can derive candidate `service_suggestions` for application services with a build configuration and recognized Aiven-compatible data services. It may omit Compose services or settings it cannot map. Present the returned suggestions and these limitations to the user. After they confirm which services to create, resolve and confirm each accepted service's plan and cloud, then create dependencies before applications that reference them. Preserve each suggestion's `service_type`, `service_name`, `user_config`, and `service_integrations`, and add `project`, `plan`, and `cloud`.
 
@@ -159,6 +163,8 @@ tools:
       Update an existing Aiven service.
 
       Can change: plan, cloud region, user configuration, power state.
+
+      **Changing cloud:** the target must be in the plan's `regions` from `aiven_service_type_plans`. For an application, if the user asks for a cloud that is not listed, tell them it can be enabled by contacting the sales team at https://aiven.io/contact.
 
       **Warning:** Plan changes may cause brief service downtime during migration. Confirm with the user before changing plans.
 

@@ -89,6 +89,16 @@ describe('application repository scan tools', () => {
     expect(deployAlias.handler).toBe(createTool.handler);
   });
 
+  it('points the cloud parameter at application regions and the contact link', () => {
+    const description = deployApplicationInput.shape.cloud.description;
+
+    expect(description).toContain('aiven_service_type_plans with service_type "application"');
+    expect(description).toContain('Do not offer clouds from aiven_list_project_clouds');
+    expect(description).toContain('Only if the user asks for a region that is not listed');
+    expect(description).toContain('ask the user whether co-location matters');
+    expect(description).toContain('https://aiven.io/contact');
+  });
+
   it('advertises application create arrays and Kafka integrations through MCP tools/list', async () => {
     const tool = getTool(createApplicationTools(createMockClient({})), ApplicationToolName.Create);
     const server = new McpServer({ name: 'application-schema-test', version: '1.0.0' });

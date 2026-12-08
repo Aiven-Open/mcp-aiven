@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { reasoningField } from '../shared-schemas.js';
 import { applicationServiceCredentialUserConfig } from '../integrations/schemas.js';
+import { AIVEN_CONTACT_URL } from '../../config.js';
 
 const environmentVariableItem = z.object({
   key: z.string().describe('Environment variable name (e.g. NODE_ENV, API_KEY)'),
@@ -110,7 +111,13 @@ export const deployApplicationInput = z
       .string()
       .default('aws-eu-west-1')
       .describe(
-        'Cloud region for deployment. Always confirm with the user before proceeding unless they have already explicitly specified a region. If service_integrations are provided, call aiven_service_get on each integrated service first and check their cloud_name: if all share the same cloud, propose that cloud and ask the user to confirm; if they differ, list the options and ask the user to choose. If there are no integrated services, ask the user which cloud region to deploy into.'
+        'Cloud region for deployment. Always confirm with the user before proceeding unless they have already explicitly specified a region. ' +
+          'Only regions returned by aiven_service_type_plans with service_type "application" and a cloud filter (the user\'s geography, or "-" to match every cloud) are available for applications. ' +
+          'Do not offer clouds from aiven_list_project_clouds; some of them are request-only for applications. ' +
+          'Infer from the kind of application whether it needs to run in the same cloud as its integrated services. ' +
+          'To find their cloud, call aiven_service_get on the services in service_integrations and read cloud_name. ' +
+          'If that cloud is not available for applications, or the services are in different clouds, ask the user whether co-location matters instead of trying to solve it. ' +
+          `Only if the user asks for a region that is not listed, tell them that other cloud providers and regions can be enabled by contacting the sales team at ${AIVEN_CONTACT_URL}.`
       ),
 
     environment_variables: z
