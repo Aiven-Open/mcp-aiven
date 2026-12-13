@@ -30,6 +30,8 @@ function createProjectCallLimiter(): (token: string | undefined) => boolean {
 
 const TOOL_NAME = 'aiven_service_list';
 
+export const SERVICE_STATES = ['RUNNING', 'REBUILDING', 'REBALANCING', 'POWEROFF'] as const;
+
 const inputSchema = z.object({
   project: z
     .string()
@@ -40,9 +42,9 @@ const inputSchema = z.object({
     .optional()
     .describe('Filter by service type (e.g. "pg", "kafka", "opensearch", "mysql", "redis")'),
   state: z
-    .string()
+    .enum(SERVICE_STATES)
     .optional()
-    .describe('Filter by service state (e.g. "RUNNING", "POWERED_OFF", "REBUILDING")'),
+    .describe('Filter by service state. `POWEROFF` means the service is powered off.'),
   search: z
     .string()
     .optional()
@@ -71,7 +73,7 @@ This tool returns a list of services with the following fields:
 - project: The project the service belongs to
 - service_name: The name of the service
 - service_type: The type of the service
-- state: The current state of the service (e.g. RUNNING, POWERED_OFF)
+- state: The current state of the service (one of ${SERVICE_STATES.join(', ')})
 
 Use \`aiven_service_get\` to get full details for a specific service.
 
