@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.2](https://github.com/Aiven-Open/mcp-aiven/compare/v1.21.1...v1.21.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* fix aiven_service_list state filter ([#208](https://github.com/Aiven-Open/mcp-aiven/issues/208)) ([6532e8c](https://github.com/Aiven-Open/mcp-aiven/commit/6532e8c0eee67b8836bd627fb977daacd4c37dad))
+
 ## [1.21.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.21.0...v1.21.1) (2026-12-08)
 
 
