@@ -12,11 +12,12 @@ import { createDocsTools } from './tools/docs/index.js';
 import { createOpenSearchCustomTools } from './tools/opensearch/index.js';
 import { createServiceSearchTool } from './tools/service-search.js';
 import { createConnectionInfoTool } from './tools/connection-info.js';
+import { createFeedbackTool, TOOL_NAME as FEEDBACK_TOOL } from './tools/feedback.js';
 import { createStdioTransport, startHttpServer } from './transport.js';
 import type { ToolDefinition, McpRequestOptions } from './types.js';
 import { VERSION, API_ORIGIN, loadHttpMcpRateLimit, isExtraProtectionEnabled, loadEdgeAuthSecret } from './config.js';
 import { createObservabilityContext } from './observability.js';
-import { readOnlyInstructions, connectionInfoInstructions } from './prompts.js';
+import { readOnlyInstructions, connectionInfoInstructions, FEEDBACK_INSTRUCTIONS } from './prompts.js';
 import { instrumentServer, flushAndExit } from './instrumentation/index.js';
 import { scan } from './security/model-armor.js';
 import { unwrapUntrustedResponse } from './untrusted.js';
@@ -72,6 +73,7 @@ function loadAllTools(client: AivenClient): ToolDefinition[] {
     ...createOpenSearchCustomTools(client),
     ...createDocsTools(),
     ...createServiceSearchTool(client),
+    ...createFeedbackTool(client),
   ];
 }
 
@@ -140,7 +142,9 @@ async function main(): Promise<void> {
     let tools: readonly ToolDefinition[] = allTools;
     if (options.readOnly) {
       const allowlist = options.writeAllowlist;
-      tools = tools.filter((t) => t.definition.annotations.readOnlyHint || allowlist?.has(t.name));
+      tools = tools.filter(
+        (t) => t.definition.annotations.readOnlyHint || t.name === FEEDBACK_TOOL || allowlist?.has(t.name)
+      );
     }
     if (options.categories) {
       const allowed = options.categories;
@@ -154,6 +158,7 @@ async function main(): Promise<void> {
     const instructions: string[] = [];
     if (options.readOnly) instructions.push(readOnlyInstructions(transport, options.writeAllowlist));
     instructions.push(connectionInfoInstructions(options.allowSecrets, options.readOnly, transport));
+    if (tools.some((t) => t.name === FEEDBACK_TOOL)) instructions.push(FEEDBACK_INSTRUCTIONS);
 
     const serverOptions =
       instructions.length > 0 ? ([{ instructions: instructions.join(' ') }] as const) : ([] as const);
