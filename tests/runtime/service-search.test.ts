@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { z } from 'zod';
 import {
   createServiceSearchTool,
+  SERVICE_STATES,
   MAX_LIMIT,
   MAX_PROJECTS_PER_SCAN,
   MAX_PROJECT_CALLS_PER_MIN,
@@ -102,14 +104,23 @@ describe('service-search', () => {
     const client = createMockClient(['proj-a'], {
       'proj-a': [
         { service_name: 'svc-1', service_type: 'pg', state: 'RUNNING' },
-        { service_name: 'svc-2', service_type: 'pg', state: 'POWERED_OFF' },
+        { service_name: 'svc-2', service_type: 'pg', state: 'POWEROFF' },
       ],
     });
     const [tool] = createServiceSearchTool(client);
-    const result = await tool.handler({ project: 'proj-a', state: 'powered_off' });
+    const result = await tool.handler({ project: 'proj-a', state: 'poweroff' });
     const parsed = parseResponse(result);
     expect(parsed.showing).toBe(1);
     expect(parsed.services[0].service_name).toBe('svc-2');
+  });
+
+  it('only accepts real API service states for the state filter', () => {
+    const [tool] = createServiceSearchTool(createMockClient([], {}));
+    const schema = tool.definition.inputSchema as z.ZodTypeAny;
+    for (const state of SERVICE_STATES) {
+      expect(schema.safeParse({ state }).success).toBe(true);
+    }
+    expect(schema.safeParse({ state: 'POWERED_OFF' }).success).toBe(false);
   });
 
   it('respects limit and indicates more results exist', async () => {
