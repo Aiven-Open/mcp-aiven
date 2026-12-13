@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.22.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.21.2...v1.22.0) (2026-12-13)
+
+
+### Features
+
+* add aiven_send_feedback tool ([#210](https://github.com/Aiven-Open/mcp-aiven/issues/210)) ([8e03e67](https://github.com/Aiven-Open/mcp-aiven/commit/8e03e67e0df665e936b9755ee21b64633246994d))
+
 ## [1.21.2](https://github.com/Aiven-Open/mcp-aiven/compare/v1.21.1...v1.21.2) (2026-12-13)
 
 
