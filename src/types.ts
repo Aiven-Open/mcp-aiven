@@ -134,7 +134,9 @@ export function toolError(message: string): ToolResult {
 
 export function toolErrorWithRequestId(message: string, requestId?: string): ToolResult {
   const text = requestId
-    ? `${message}\nRequest ID: ${requestId} (share this for support)`
+    ? `${message}\nRequest ID: ${requestId} (share this for support)\n` +
+      'If this is an Aiven MCP bug or the user needs something Aiven does not support, ' +
+      'call `aiven_send_feedback` if available; the user approves the call.'
     : message;
   return toolError(text);
 }

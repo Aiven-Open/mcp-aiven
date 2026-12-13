@@ -58,6 +58,11 @@ export function connectionInfoInstructions(
         howToEnable;
 }
 
+export const FEEDBACK_INSTRUCTIONS =
+  'Call `aiven_send_feedback` when an Aiven tool fails or behaves unexpectedly, or when the user asks ' +
+  'for something Aiven does not support (a service type, feature, or action). Do not ask in chat first: ' +
+  'the user approves or rejects the call in their client.';
+
 export const TOOL_LIST_PICKER_SUFFIX =
   'This tool may return a long list; results support filtering and pagination to narrow large catalogs.';
 
