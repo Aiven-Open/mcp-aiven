@@ -226,14 +226,7 @@ CMD ["node", "dist/index.js"]
       const {
           project,
           service_name: serviceName,
-          source_type: sourceType,
-          repository_url: repositoryUrl,
-          vcs_integration_id: vcsIntegrationId,
-          remote_repository_id: remoteRepositoryId,
-          branch,
-          build_path: buildPath,
-          containerfile_path: containerfilePath,
-          image_source: imageSource,
+          source,
           port,
           port_name: portName,
           plan,
@@ -245,13 +238,10 @@ CMD ["node", "dist/index.js"]
           project_vpc_id: projectVpcId,
       } = params as z.infer<typeof deployApplicationInput>;
 
-        if (sourceType === 'git' && (!repositoryUrl || !branch || imageSource)) {
-          return toolError('source_type git requires repository_url and branch, and no image_source');
-        }
-        if (sourceType === 'image' && (!imageSource || repositoryUrl)) {
-          return toolError('source_type image requires image_source, and no repository_url');
-        }
-        if (Boolean(vcsIntegrationId) !== Boolean(remoteRepositoryId)) {
+        if (
+          source.type === 'git' &&
+          Boolean(source.vcs_integration_id) !== Boolean(source.remote_repository_id)
+        ) {
           return toolError('vcs_integration_id and remote_repository_id must be provided together');
         }
 
@@ -302,36 +292,20 @@ CMD ["node", "dist/index.js"]
           }
         }
 
-        let sourceConfig: Record<string, unknown> = { type: 'image', ...imageSource };
-        if (repositoryUrl) {
+        const sourceConfig: Record<string, unknown> = { ...source };
+        if (source.type === 'git') {
           // Match the API's canonicalization: only GitHub HTTPS URLs gain a .git suffix.
-          const repoUrl = ensureGitHubSuffix(repositoryUrl);
+          sourceConfig['repository_url'] = ensureGitHubSuffix(source.repository_url);
 
           // Ensure build_path has ./ prefix
-          const normalizedBuildPath = buildPath.startsWith('./')
-            ? buildPath
-            : `./${buildPath}`;
+          sourceConfig['build_path'] = source.build_path.startsWith('./')
+            ? source.build_path
+            : `./${source.build_path}`;
 
-          // Build source config - include VCS integration IDs for connected repository access
-          sourceConfig = {
-            type: 'git',
-            repository_url: repoUrl,
-            branch,
-            build_path: normalizedBuildPath,
-          };
-
-          if (containerfilePath) {
-            sourceConfig['containerfile_path'] = containerfilePath.startsWith('./')
-              ? containerfilePath
-              : `./${containerfilePath}`;
-          }
-
-          // Add VCS integration IDs when deploying through a connected repository
-          if (vcsIntegrationId) {
-            sourceConfig['vcs_integration_id'] = vcsIntegrationId;
-          }
-          if (remoteRepositoryId) {
-            sourceConfig['remote_repository_id'] = remoteRepositoryId;
+          if (source.containerfile_path) {
+            sourceConfig['containerfile_path'] = source.containerfile_path.startsWith('./')
+              ? source.containerfile_path
+              : `./${source.containerfile_path}`;
           }
         }
 

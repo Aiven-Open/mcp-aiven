@@ -421,9 +421,7 @@ async function createApplication(
   const params = deployApplicationInput.parse({
     project: 'test-project',
     service_name: 'example-app',
-    source_type: 'git',
-    repository_url: 'https://github.com/aiven/example',
-    branch: 'main',
+    source: { type: 'git', repository_url: 'https://github.com/aiven/example', branch: 'main' },
     port: 8080,
     service_integrations: [serviceIntegration],
     reasoning: 'Create the application with an existing data service',
@@ -474,59 +472,40 @@ describe('application creation with service credentials', () => {
 
 describe('application creation from an image', () => {
   const imageSource = {
+    type: 'image' as const,
     registry_host: 'ghcr.io' as const,
     repository: 'acme/api',
     digest: 'sha256:' + '0'.repeat(64),
   };
+  const params = {
+    project: 'test-project',
+    service_name: 'example-app',
+    port: 8080,
+    reasoning: 'Create the application from an image',
+  };
 
-  function setup(): { client: AivenClient; create: ReturnType<typeof getTool> } {
+  it('sends an image source', async () => {
     const client = {
       get: vi.fn(),
       post: vi.fn().mockResolvedValue({}),
     } as unknown as AivenClient;
-    return { client, create: getTool(createApplicationTools(client), 'aiven_application_create') };
-  }
-
-  it('sends an image source', async () => {
-    const { client, create } = setup();
-    await create.handler(
-      deployApplicationInput.parse({
-        project: 'test-project',
-        service_name: 'example-app',
-        source_type: 'image',
-        image_source: imageSource,
-        port: 8080,
-        reasoning: 'Create the application from an image',
-      })
-    );
+    const create = getTool(createApplicationTools(client), 'aiven_application_create');
+    await create.handler(deployApplicationInput.parse({ ...params, source: imageSource }));
 
     expect(client.post).toHaveBeenCalledWith(
       '/project/test-project/service',
       expect.objectContaining({
         user_config: expect.objectContaining({
-          application: expect.objectContaining({ source: { type: 'image', ...imageSource } }),
+          application: expect.objectContaining({ source: imageSource }),
         }),
       }),
       expect.any(Object)
     );
   });
 
-  it('rejects a repository with the image source type', async () => {
-    const { client, create } = setup();
-    const result = await create.handler(
-      deployApplicationInput.parse({
-        project: 'test-project',
-        service_name: 'example-app',
-        source_type: 'image',
-        repository_url: 'https://github.com/aiven/example',
-        branch: 'main',
-        image_source: imageSource,
-        port: 8080,
-        reasoning: 'Create the application',
-      })
-    );
+  it('rejects repository fields in an image source', () => {
+    const source = { ...imageSource, repository_url: 'https://github.com/aiven/example' };
 
-    expect(result.isError).toBe(true);
-    expect(client.post).not.toHaveBeenCalled();
+    expect(deployApplicationInput.safeParse({ ...params, source }).success).toBe(false);
   });
 });

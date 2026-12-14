@@ -137,23 +137,25 @@ describe('application repository scan tools', () => {
   it('requires VCS integration and repository IDs together without wrapping the tool schema', async () => {
     const client = createMockClient({});
     const tool = getTool(createApplicationTools(client), ApplicationToolName.Create);
+    const baseSource = {
+      type: 'git',
+      repository_url: 'https://github.com/aiven/example',
+      branch: 'main',
+    };
     const baseParams = {
       project: 'test-project',
       service_name: 'example-app',
-      source_type: 'git',
-      repository_url: 'https://github.com/aiven/example',
-      branch: 'main',
       port: 3000,
       reasoning: 'Deploy the selected application',
     };
 
     const missingRepositoryId = deployApplicationInput.parse({
       ...baseParams,
-      vcs_integration_id: 'vcs-example',
+      source: { ...baseSource, vcs_integration_id: 'vcs-example' },
     });
     const missingIntegrationId = deployApplicationInput.parse({
       ...baseParams,
-      remote_repository_id: '123456',
+      source: { ...baseSource, remote_repository_id: '123456' },
     });
 
     expect(await tool.handler(missingRepositoryId)).toEqual(
@@ -165,8 +167,7 @@ describe('application repository scan tools', () => {
     expect(
       deployApplicationInput.safeParse({
         ...baseParams,
-        vcs_integration_id: 'vcs-example',
-        remote_repository_id: '123456',
+        source: { ...baseSource, vcs_integration_id: 'vcs-example', remote_repository_id: '123456' },
       }).success
     ).toBe(true);
     expect(client.post).not.toHaveBeenCalled();
@@ -178,11 +179,13 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
-      source_type: 'git',
-      repository_url: 'https://github.com/aiven/example',
-      branch: 'main',
-      build_path: 'backend',
-      containerfile_path: 'docker/Dockerfile.prod',
+      source: {
+        type: 'git',
+        repository_url: 'https://github.com/aiven/example',
+        branch: 'main',
+        build_path: 'backend',
+        containerfile_path: 'docker/Dockerfile.prod',
+      },
       port: 3000,
       reasoning: 'Deploy the selected application',
     });
@@ -214,9 +217,7 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
-      source_type: 'git',
-      repository_url: 'https://github.com/aiven/example',
-      branch: 'main',
+      source: { type: 'git', repository_url: 'https://github.com/aiven/example', branch: 'main' },
       port: 8080,
       environment_variables: [{ key: 'KAFKA_TOPIC', value: 'events' }],
       service_integrations: [
@@ -279,9 +280,7 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
-      source_type: 'git',
-      repository_url: 'https://gitlab.com/aiven/example',
-      branch: 'main',
+      source: { type: 'git', repository_url: 'https://gitlab.com/aiven/example', branch: 'main' },
       port: 3000,
       reasoning: 'Deploy the selected application',
     });
@@ -319,9 +318,7 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
-      source_type: 'git',
-      repository_url: 'https://github.com/aiven/example',
-      branch: 'main',
+      source: { type: 'git', repository_url: 'https://github.com/aiven/example', branch: 'main' },
       port: 3000,
       reasoning: 'Deploy the selected application',
     });
