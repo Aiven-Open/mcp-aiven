@@ -140,6 +140,7 @@ describe('application repository scan tools', () => {
     const baseParams = {
       project: 'test-project',
       service_name: 'example-app',
+      source_type: 'git',
       repository_url: 'https://github.com/aiven/example',
       branch: 'main',
       port: 3000,
@@ -177,6 +178,7 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
+      source_type: 'git',
       repository_url: 'https://github.com/aiven/example',
       branch: 'main',
       build_path: 'backend',
@@ -193,6 +195,7 @@ describe('application repository scan tools', () => {
         user_config: {
           application: expect.objectContaining({
             source: {
+              type: 'git',
               repository_url: 'https://github.com/aiven/example.git',
               branch: 'main',
               build_path: './backend',
@@ -211,6 +214,7 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
+      source_type: 'git',
       repository_url: 'https://github.com/aiven/example',
       branch: 'main',
       port: 8080,
@@ -275,6 +279,7 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
+      source_type: 'git',
       repository_url: 'https://gitlab.com/aiven/example',
       branch: 'main',
       port: 3000,
@@ -314,6 +319,7 @@ describe('application repository scan tools', () => {
     const params = deployApplicationInput.parse({
       project: 'test-project',
       service_name: 'example-app',
+      source_type: 'git',
       repository_url: 'https://github.com/aiven/example',
       branch: 'main',
       port: 3000,

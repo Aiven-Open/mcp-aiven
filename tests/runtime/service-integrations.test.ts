@@ -421,6 +421,7 @@ async function createApplication(
   const params = deployApplicationInput.parse({
     project: 'test-project',
     service_name: 'example-app',
+    source_type: 'git',
     repository_url: 'https://github.com/aiven/example',
     branch: 'main',
     port: 8080,
@@ -469,4 +470,63 @@ describe('application creation with service credentials', () => {
       expect(body.includes('PROJECT_CA_CERT')).toBe(injectsCert);
     }
   );
+});
+
+describe('application creation from an image', () => {
+  const imageSource = {
+    registry_host: 'ghcr.io' as const,
+    repository: 'acme/api',
+    digest: 'sha256:' + '0'.repeat(64),
+  };
+
+  function setup(): { client: AivenClient; create: ReturnType<typeof getTool> } {
+    const client = {
+      get: vi.fn(),
+      post: vi.fn().mockResolvedValue({}),
+    } as unknown as AivenClient;
+    return { client, create: getTool(createApplicationTools(client), 'aiven_application_create') };
+  }
+
+  it('sends an image source', async () => {
+    const { client, create } = setup();
+    await create.handler(
+      deployApplicationInput.parse({
+        project: 'test-project',
+        service_name: 'example-app',
+        source_type: 'image',
+        image_source: imageSource,
+        port: 8080,
+        reasoning: 'Create the application from an image',
+      })
+    );
+
+    expect(client.post).toHaveBeenCalledWith(
+      '/project/test-project/service',
+      expect.objectContaining({
+        user_config: expect.objectContaining({
+          application: expect.objectContaining({ source: { type: 'image', ...imageSource } }),
+        }),
+      }),
+      expect.any(Object)
+    );
+  });
+
+  it('rejects a repository with the image source type', async () => {
+    const { client, create } = setup();
+    const result = await create.handler(
+      deployApplicationInput.parse({
+        project: 'test-project',
+        service_name: 'example-app',
+        source_type: 'image',
+        repository_url: 'https://github.com/aiven/example',
+        branch: 'main',
+        image_source: imageSource,
+        port: 8080,
+        reasoning: 'Create the application',
+      })
+    );
+
+    expect(result.isError).toBe(true);
+    expect(client.post).not.toHaveBeenCalled();
+  });
 });

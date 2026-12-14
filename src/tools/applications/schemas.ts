@@ -35,8 +35,15 @@ export const deployApplicationInput = z
           'Use lowercase letters, numbers, and dashes only (e.g. "my-todo-app").'
       ),
 
+    source_type: z
+      .enum(['git', 'image'])
+      .describe(
+        'Sent as user_config.application.source.type. git builds from repository_url, image runs image_source.'
+      ),
+
     repository_url: z
       .string()
+      .optional()
       .describe(
         'Git repository HTTPS URL (e.g. https://github.com/user/repo). ' +
           'IMPORTANT: NEVER assume the repository URL — always ask the user to confirm or provide it. ' +
@@ -61,8 +68,9 @@ export const deployApplicationInput = z
 
     branch: z
       .string()
+      .optional()
       .describe(
-        'Git branch to deploy from (required — no default). ' +
+        'Git branch to deploy from (required for git — no default). ' +
           'IMPORTANT: NEVER assume the branch — always ask the user to confirm which branch to deploy from.'
       ),
 
@@ -81,6 +89,23 @@ export const deployApplicationInput = z
         'Repository-root-relative path passed as `-f` in ' +
           '`podman build -f <containerfile_path> <build_path>`. It is independent of build_path ' +
           'and does not need to be inside it (e.g. "./docker/Dockerfile.prod").'
+      ),
+
+    image_source: z
+      .object({
+        registry_host: z
+          .enum(['docker.io', 'ghcr.io', 'quay.io', 'gcr.io', 'public.ecr.aws'])
+          .describe('Public registry the image is pulled from.'),
+        repository: z.string().describe('Repository path on the registry, lowercase (e.g. "acme/api").'),
+        digest: z
+          .string()
+          .regex(/^sha256:[0-9a-f]{64}$/)
+          .describe('Digest of the image to run, sha256:<64 hex>. Tags are not accepted.'),
+      })
+      .strict()
+      .optional()
+      .describe(
+        'Prebuilt public container image to run (required for image). Repository fields do not apply.'
       ),
 
     port: z.coerce

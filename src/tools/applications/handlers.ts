@@ -176,16 +176,16 @@ export function createApplicationTools(client: AivenClient): ToolDefinition[] {
     category: ServiceCategory.Application,
     definition: {
       title: 'Create Application on Aiven',
-      description: `Create and initially deploy one Dockerized application to Aiven from a Containerfile or Dockerfile. The application service must not already exist, and the API returns 409 if it does. A successful response means the application was created and its initial deployment is continuing asynchronously, not that deployment completed. The service state may not reflect the deployment immediately. Tell the user the operation is continuing and ask when they want to check its status with \`aiven_service_get\`; do not poll in a loop. For an existing application, use \`aiven_service_update\` to deploy a new commit by setting \`user_config.application.source.commit_sha\`, or to change plan, cloud, or \`user_config.application.environment_variables\`, or \`aiven_service_integration_create\`, \`aiven_service_integration_update\`, and \`aiven_service_integration_delete\` to manage service integrations.
+      description: `Create and initially deploy one Dockerized application to Aiven from a repository Containerfile or Dockerfile, or from a public container image. The application service must not already exist, and the API returns 409 if it does. A successful response means the application was created and its initial deployment is continuing asynchronously, not that deployment completed. The service state may not reflect the deployment immediately. Tell the user the operation is continuing and ask when they want to check its status with \`aiven_service_get\`; do not poll in a loop. For an existing application, use \`aiven_service_update\` to deploy a new commit or image by setting \`user_config.application.source.commit_sha\` or \`user_config.application.source.digest\`, or to change plan, cloud, or \`user_config.application.environment_variables\`, or \`aiven_service_integration_create\`, \`aiven_service_integration_update\`, and \`aiven_service_integration_delete\` to manage service integrations.
 
 This tool does not accept a Compose file directly. Repository scanning requires a connected VCS account and repository. To derive candidate Aiven service configurations from a Compose file, use \`aiven_vcs_integration_repository_container_manifest_files_list\`, then \`aiven_vcs_integration_repository_scan_container_manifest\`. The scanner recognizes application services with a build configuration and selected Aiven-compatible data services; it may omit services or settings it cannot map. Review its \`service_suggestions\` before creating accepted services with \`aiven_service_create\`.
 
 ## Pre-deploy verification (read-only checks — do NOT create, push, or modify anything)
 
-Inspect the local project files and confirm each applicable item. Report findings to the user. Block deployment when a problem would make the build or application fail, expose credentials, or weaken transport security. Treat ecosystem and source-layout guidance as recommendations. If a fix is needed, explain it and get the user's approval before editing or pushing code.
+Inspect the local project files and confirm each applicable item. Repository items do not apply to the \`image\` source type. Report findings to the user. Block deployment when a problem would make the build or application fail, expose credentials, or weaken transport security. Treat ecosystem and source-layout guidance as recommendations. If a fix is needed, explain it and get the user's approval before editing or pushing code.
 
 - \`repository_url\` visibility → fetch repository metadata and check the \`private\` field. Do not infer from file access — being able to read files tells you nothing about visibility. If you cannot determine it, ask the user.
-- \`VCS integration\` → recommended for every GitHub repository and required for private repository access and repository scanning. Use \`aiven_vcs_integration_list\` to find the matching account before listing its repositories, and follow the returned guidance. If the repository is found, use its \`vcs_integration_id\` and \`remote_repository_id\` without asking the user. Do not create from a private repository until access is connected; a public repository can proceed without integration IDs if the user declines.
+- \`VCS integration\` → required for private repository access and repository scanning. Use \`aiven_vcs_integration_list\` to find the matching account before listing its repositories, and follow the returned guidance. If the repository is found, use its \`vcs_integration_id\` and \`remote_repository_id\` without asking the user. Do not create from a private repository until access is connected; a public repository can proceed without integration IDs if the user declines.
 - \`build_path\` and \`containerfile_path\` → verify the build context and Containerfile/Dockerfile paths are correct. If the file uses \`EXPOSE\`, verify it matches \`port\`. Confirm the image starts the application through \`CMD\`, \`ENTRYPOINT\`, or an equivalent project-specific mechanism.
 - \`port\` → verify app source binds to \`0.0.0.0\`, not \`localhost\`/\`127.0.0.1\`
 - \`service_integrations\` → for each entry, verify the source service exists in the same project (\`aiven_service_get\`) and inspect the application source to find every environment-variable name it reads. If it accepts multiple fallback names, choose one explicitly for each mapping. Provide every mapping; do not infer names from platform conventions or documentation. Whether to wait for the service to reach RUNNING depends on how the app handles unavailable services during startup.
@@ -226,12 +226,14 @@ CMD ["node", "dist/index.js"]
       const {
           project,
           service_name: serviceName,
+          source_type: sourceType,
           repository_url: repositoryUrl,
           vcs_integration_id: vcsIntegrationId,
           remote_repository_id: remoteRepositoryId,
           branch,
           build_path: buildPath,
           containerfile_path: containerfilePath,
+          image_source: imageSource,
           port,
           port_name: portName,
           plan,
@@ -243,6 +245,12 @@ CMD ["node", "dist/index.js"]
           project_vpc_id: projectVpcId,
       } = params as z.infer<typeof deployApplicationInput>;
 
+        if (sourceType === 'git' && (!repositoryUrl || !branch || imageSource)) {
+          return toolError('source_type git requires repository_url and branch, and no image_source');
+        }
+        if (sourceType === 'image' && (!imageSource || repositoryUrl)) {
+          return toolError('source_type image requires image_source, and no repository_url');
+        }
         if (Boolean(vcsIntegrationId) !== Boolean(remoteRepositoryId)) {
           return toolError('vcs_integration_id and remote_repository_id must be provided together');
         }
@@ -294,33 +302,37 @@ CMD ["node", "dist/index.js"]
           }
         }
 
-        // Match the API's canonicalization: only GitHub HTTPS URLs gain a .git suffix.
-        const repoUrl = ensureGitHubSuffix(repositoryUrl);
+        let sourceConfig: Record<string, unknown> = { type: 'image', ...imageSource };
+        if (repositoryUrl) {
+          // Match the API's canonicalization: only GitHub HTTPS URLs gain a .git suffix.
+          const repoUrl = ensureGitHubSuffix(repositoryUrl);
 
-        // Ensure build_path has ./ prefix
-        const normalizedBuildPath = buildPath.startsWith('./')
-          ? buildPath
-          : `./${buildPath}`;
+          // Ensure build_path has ./ prefix
+          const normalizedBuildPath = buildPath.startsWith('./')
+            ? buildPath
+            : `./${buildPath}`;
 
-        // Build source config - include VCS integration IDs for connected repository access
-        const sourceConfig: Record<string, unknown> = {
-          repository_url: repoUrl,
-          branch,
-          build_path: normalizedBuildPath,
-        };
+          // Build source config - include VCS integration IDs for connected repository access
+          sourceConfig = {
+            type: 'git',
+            repository_url: repoUrl,
+            branch,
+            build_path: normalizedBuildPath,
+          };
 
-        if (containerfilePath) {
-          sourceConfig['containerfile_path'] = containerfilePath.startsWith('./')
-            ? containerfilePath
-            : `./${containerfilePath}`;
-        }
+          if (containerfilePath) {
+            sourceConfig['containerfile_path'] = containerfilePath.startsWith('./')
+              ? containerfilePath
+              : `./${containerfilePath}`;
+          }
 
-        // Add VCS integration IDs when deploying through a connected repository
-        if (vcsIntegrationId) {
-          sourceConfig['vcs_integration_id'] = vcsIntegrationId;
-        }
-        if (remoteRepositoryId) {
-          sourceConfig['remote_repository_id'] = remoteRepositoryId;
+          // Add VCS integration IDs when deploying through a connected repository
+          if (vcsIntegrationId) {
+            sourceConfig['vcs_integration_id'] = vcsIntegrationId;
+          }
+          if (remoteRepositoryId) {
+            sourceConfig['remote_repository_id'] = remoteRepositoryId;
+          }
         }
 
         const applicationConfig: Record<string, unknown> = {
@@ -419,7 +431,7 @@ Use this ONLY when:
 - Everything else stays the same: same repo, same port, same service configuration
 
 Do NOT use this tool:
-- To deploy a commit of an application connected through a VCS integration — use \`aiven_service_update\` with \`commit_sha\`.
+- To deploy a commit of an application connected through a VCS integration, or a new image — use \`aiven_service_update\` with \`commit_sha\` or \`digest\`.
 - When the Aiven service itself was never created (e.g. \`aiven_application_create\` returned an API error and no service exists) — call \`aiven_application_create\` again instead.
 - To change plan, cloud, or \`user_config.application.environment_variables\` — use \`aiven_service_update\`.
 - To add, update, or remove service integrations — use \`aiven_service_integration_create\`, \`aiven_service_integration_update\`, or \`aiven_service_integration_delete\`.
