@@ -89,6 +89,14 @@ describe('application repository scan tools', () => {
     expect(deployAlias.handler).toBe(createTool.handler);
   });
 
+  it('marks create and its deploy alias as open world because the build fetches an external Git repository', () => {
+    const tools = createApplicationTools(createMockClient({}));
+
+    for (const name of [ApplicationToolName.Create, ApplicationToolName.Deploy]) {
+      expect(getTool(tools, name).definition.annotations.openWorldHint).toBe(true);
+    }
+  });
+
   it('points the cloud parameter at application regions and the contact link', () => {
     const description = deployApplicationInput.shape.cloud.description;
 
