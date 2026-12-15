@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.22.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.22.0...v1.22.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **applications:** mark aiven_application_create as open world ([#213](https://github.com/Aiven-Open/mcp-aiven/issues/213)) ([a894dbf](https://github.com/Aiven-Open/mcp-aiven/commit/a894dbf0959a52c45eba2d629b69fee673186830))
+
 ## [1.22.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.21.2...v1.22.0) (2026-12-13)
 
 
