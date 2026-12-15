@@ -220,7 +220,8 @@ EXPOSE 3000
 CMD ["node", "dist/index.js"]
 \`\`\``,
       inputSchema: deployApplicationInput,
-      annotations: { ...CREATE_ANNOTATIONS, destructiveHint: true },
+      // Open world: the build fetches code from a Git repository outside Aiven.
+      annotations: { ...CREATE_ANNOTATIONS, destructiveHint: true, openWorldHint: true },
     },
     handler: async (params, context?: HandlerContext): Promise<ToolResult> => {
       const {
