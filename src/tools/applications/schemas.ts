@@ -24,16 +24,9 @@ export const serviceIntegrationItem = z
   })
   .strict();
 
-export const deployApplicationInput = z
+const gitApplicationSource = z
   .object({
-    project: z.string().describe('Aiven project name — use aiven_project_list to get valid names'),
-
-    service_name: z
-      .string()
-      .describe(
-        'Unique name for this application service within the project. ' +
-          'Use lowercase letters, numbers, and dashes only (e.g. "my-todo-app").'
-      ),
+    type: z.literal('git').describe('Build from a Git repository.'),
 
     repository_url: z
       .string()
@@ -82,6 +75,37 @@ export const deployApplicationInput = z
           '`podman build -f <containerfile_path> <build_path>`. It is independent of build_path ' +
           'and does not need to be inside it (e.g. "./docker/Dockerfile.prod").'
       ),
+  })
+  .strict();
+
+const imageApplicationSource = z
+  .object({
+    type: z.literal('image').describe('Run a prebuilt public container image.'),
+    registry_host: z
+      .enum(['docker.io', 'ghcr.io', 'quay.io', 'gcr.io', 'public.ecr.aws'])
+      .describe('Public registry the image is pulled from.'),
+    repository: z.string().describe('Repository path on the registry, lowercase (e.g. "acme/api").'),
+    digest: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{64}$/)
+      .describe('Digest of the image to run, sha256:<64 hex>. Tags are not accepted.'),
+  })
+  .strict();
+
+export const deployApplicationInput = z
+  .object({
+    project: z.string().describe('Aiven project name — use aiven_project_list to get valid names'),
+
+    service_name: z
+      .string()
+      .describe(
+        'Unique name for this application service within the project. ' +
+          'Use lowercase letters, numbers, and dashes only (e.g. "my-todo-app").'
+      ),
+
+    source: z
+      .discriminatedUnion('type', [gitApplicationSource, imageApplicationSource])
+      .describe('Sent as user_config.application.source.'),
 
     port: z.coerce
       .number()

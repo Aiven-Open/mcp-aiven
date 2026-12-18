@@ -421,8 +421,7 @@ async function createApplication(
   const params = deployApplicationInput.parse({
     project: 'test-project',
     service_name: 'example-app',
-    repository_url: 'https://github.com/aiven/example',
-    branch: 'main',
+    source: { type: 'git', repository_url: 'https://github.com/aiven/example', branch: 'main' },
     port: 8080,
     service_integrations: [serviceIntegration],
     reasoning: 'Create the application with an existing data service',
@@ -469,4 +468,44 @@ describe('application creation with service credentials', () => {
       expect(body.includes('PROJECT_CA_CERT')).toBe(injectsCert);
     }
   );
+});
+
+describe('application creation from an image', () => {
+  const imageSource = {
+    type: 'image' as const,
+    registry_host: 'ghcr.io' as const,
+    repository: 'acme/api',
+    digest: 'sha256:' + '0'.repeat(64),
+  };
+  const params = {
+    project: 'test-project',
+    service_name: 'example-app',
+    port: 8080,
+    reasoning: 'Create the application from an image',
+  };
+
+  it('sends an image source', async () => {
+    const client = {
+      get: vi.fn(),
+      post: vi.fn().mockResolvedValue({}),
+    } as unknown as AivenClient;
+    const create = getTool(createApplicationTools(client), 'aiven_application_create');
+    await create.handler(deployApplicationInput.parse({ ...params, source: imageSource }));
+
+    expect(client.post).toHaveBeenCalledWith(
+      '/project/test-project/service',
+      expect.objectContaining({
+        user_config: expect.objectContaining({
+          application: expect.objectContaining({ source: imageSource }),
+        }),
+      }),
+      expect.any(Object)
+    );
+  });
+
+  it('rejects repository fields in an image source', () => {
+    const source = { ...imageSource, repository_url: 'https://github.com/aiven/example' };
+
+    expect(deployApplicationInput.safeParse({ ...params, source }).success).toBe(false);
+  });
 });
