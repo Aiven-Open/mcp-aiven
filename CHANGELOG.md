@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.22.1...v1.23.0) (2026-12-18)
+
+
+### Features
+
+* Support creating applications from public container images ([#212](https://github.com/Aiven-Open/mcp-aiven/issues/212)) ([d462484](https://github.com/Aiven-Open/mcp-aiven/commit/d46248405758895fe4f89a18fb4de475c8b8a824))
+
 ## [1.22.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.22.0...v1.22.1) (2026-12-15)
 
 
