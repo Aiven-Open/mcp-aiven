@@ -44,6 +44,16 @@ export function createFeedbackTool(client: AivenClient): ToolDefinition[] {
       },
       handler: async (params, context?: HandlerContext): Promise<ToolResult> => {
         const { type, message } = params as z.infer<typeof inputSchema>;
+        const feedbackText = scrubSensitiveValues(message);
+        if (context?.confirm) {
+          const confirmed = await context
+            .confirm(`Send this feedback to Aiven? "${feedbackText}"`)
+            .catch((err: unknown) => {
+              console.error(`mcp-aiven: ${TOOL_NAME} confirmation failed:`, err);
+              return false;
+            });
+          if (!confirmed) return toolSuccess('Feedback was not sent: the user did not confirm. Do not retry.');
+        }
         try {
           const email = await client
             .get<{ email?: string }>('/userinfo', {
@@ -58,7 +68,7 @@ export function createFeedbackTool(client: AivenClient): ToolDefinition[] {
             body: new URLSearchParams({
               toolName: 'Aiven MCP',
               feedbackType: type,
-              feedbackText: `[${context?.mcpClient ?? 'unknown client'}, mcp-aiven ${VERSION}] ${scrubSensitiveValues(message)}`,
+              feedbackText: `[${context?.mcpClient ?? 'unknown client'}, mcp-aiven ${VERSION}] ${feedbackText}`,
               contactInformation: email,
             }),
             signal: AbortSignal.timeout(10_000),

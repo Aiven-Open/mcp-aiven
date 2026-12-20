@@ -63,3 +63,40 @@ describe('aiven_send_feedback', () => {
     expect(result.isError).toBe(true);
   });
 });
+
+describe('aiven_send_feedback confirmation', () => {
+  it('asks the user and sends when they accept', async () => {
+    const fetchMock = mockFetch({ success: true });
+    const confirm = vi.fn().mockResolvedValue(true);
+    const [tool] = createFeedbackTool(client);
+
+    const result = await tool.handler({ type: 'bad', message: 'pg_read failed' }, { confirm });
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('pg_read failed'));
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(result.content[0]).toMatchObject({ text: 'Feedback sent to Aiven.' });
+  });
+
+  it('does not send when the user declines', async () => {
+    const fetchMock = mockFetch({ success: true });
+    const [tool] = createFeedbackTool(client);
+
+    const result = await tool.handler({ type: 'bad', message: 'x' }, { confirm: () => Promise.resolve(false) });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining('not sent') });
+  });
+
+  it('does not send when the confirmation fails', async () => {
+    const fetchMock = mockFetch({ success: true });
+    const [tool] = createFeedbackTool(client);
+
+    const result = await tool.handler(
+      { type: 'bad', message: 'x' },
+      { confirm: () => Promise.reject(new Error('Request timed out')) }
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining('not sent') });
+  });
+});
