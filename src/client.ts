@@ -4,6 +4,33 @@ import type { AivenConfig, HttpMethod, RequestOptions } from './types.js';
 import { AivenError } from './errors.js';
 import { VERSION, API_BASE_URL } from './config.js';
 
+/**
+ * The only Aiven GET endpoints that accept the `include_secrets` flag: service list, service get,
+ * service user get and integration endpoint get. When the flag is absent the API result depends on
+ * the caller's role and the project settings.
+ */
+const SECRETS_AWARE_GET_PATHS: readonly RegExp[] = [
+  /^\/project\/[^/]+\/service$/,
+  /^\/project\/[^/]+\/service\/[^/]+$/,
+  /^\/project\/[^/]+\/service\/[^/]+\/user\/[^/]+$/,
+  /^\/project\/[^/]+\/integration_endpoint\/[^/]+$/,
+];
+
+/**
+ * Send the flag explicitly as `false` unless the caller set it. Callers that need the full
+ * response (the allow_secrets connection info tool, Kafka Connect `source_service`) pass `true`.
+ */
+function withDefaultIncludeSecrets(
+  method: HttpMethod,
+  path: string,
+  query: RequestOptions['query']
+): RequestOptions['query'] {
+  if (method !== 'GET') return query;
+  if (query?.['include_secrets'] !== undefined) return query;
+  if (!SECRETS_AWARE_GET_PATHS.some((re) => re.test(path))) return query;
+  return { ...query, include_secrets: false };
+}
+
 export class AivenClient {
   private readonly token: string | undefined;
   private readonly mcpAcornSecret: string | undefined;
@@ -39,12 +66,13 @@ export class AivenClient {
 
     const timeout = options?.timeout ?? this.defaultTimeout;
     const perRequestHeaders = this.buildHeaders(token, options);
+    const query = withDefaultIncludeSecrets(method, path, options?.query);
 
     const result = (await this.fetchClient.request(
       method.toLowerCase() as never,
       path as never,
       {
-        params: options?.query ? { query: options.query } : undefined,
+        params: query ? { query } : undefined,
         body: body as never,
         headers: perRequestHeaders,
         signal: AbortSignal.timeout(timeout),

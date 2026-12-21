@@ -209,3 +209,81 @@ describe('sensitive field patterns', () => {
     expect(result['connection.user']).toBe('admin');
   });
 });
+
+describe('additional key name patterns', () => {
+  it.each([
+    'valkey_password',
+    'opensearch_password',
+    'elasticsearch_password',
+    'admin_password',
+    'dbPassword',
+    'passwd',
+    'passphrase',
+    'sas_token',
+    'bearer_token',
+    'access_token',
+    'refresh_token',
+    'authorization',
+    'cookie',
+    'aws.secret.access.key',
+    's3.secret.access.key',
+    'snowflake.private.key',
+    'snowflake.private.key.passphrase',
+    'azure.storage.account.key',
+    'azure.storage.connection.string',
+    'gcs.credentials.json',
+    'connection.url',
+    'mongodb.connection.uri',
+    'key.converter.schema.registry.basic.auth.user.info',
+    'value.converter.schema.registry.basic.auth.user.info',
+    'sasl.jaas.config',
+    'key.converter.schema.registry.basic.auth.user.info',
+    'value.converter.schema.registry.basic.auth.user.info',
+    'basic.auth.user.info',
+  ])('should redact %s', (key) => {
+    const result = redactSensitiveData({ [key]: 'plain-value', other: 'visible' }) as Record<
+      string,
+      unknown
+    >;
+
+    expect(result[key]).toBe(REDACTED_PLACEHOLDER);
+    expect(result['other']).toBe('visible');
+  });
+
+  it('should mask matching keys inside nested connection objects', () => {
+    const input = {
+      service: {
+        service_name: 'my-valkey',
+        connection_info: { valkey: [], valkey_slave: [], valkey_password: 'AVNS_abc123' },
+      },
+    };
+    const result = redactSensitiveData(input);
+
+    expect(result.service.service_name).toBe('my-valkey');
+    expect(result.service.connection_info.valkey_password).toBe(REDACTED_PLACEHOLDER);
+    expect(result.service.connection_info.valkey).toEqual([]);
+  });
+
+  it.each([
+    'key',
+    'value',
+    'url',
+    'max_tokens',
+    'token_type',
+    'token_id',
+    'password_encryption',
+    'key_schema',
+    'hotkeys_top_k',
+    'session_timeout_ms',
+    'kafka_authentication_methods',
+    'sasl_mechanisms',
+    'aws.access.key.id',
+    'tokenizer',
+    'passwords_enabled_flag',
+    'basic.auth.credentials.source',
+  ])('should not newly redact %s', (key) => {
+    const result = redactSensitiveData({ [key]: 'visible' }) as Record<string, unknown>;
+
+    expect(result[key]).toBe('visible');
+  });
+});
