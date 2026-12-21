@@ -56,6 +56,22 @@ Add to `.vscode/mcp.json` in your workspace:
 }
 ```
 
+**Kiro**
+
+[![Add to Kiro](https://kiro.dev/images/add-to-kiro.svg)](https://kiro.dev/launch/mcp/add?name=aiven-mcp&config=%7B%22url%22%3A%22https%3A%2F%2Fmcp.aiven.live%2Fmcp%22%7D)
+
+Or manually add to `~/.kiro/settings/mcp.json` (user) or `.kiro/settings/mcp.json` (workspace):
+
+```json
+{
+  "mcpServers": {
+    "aiven-mcp": {
+      "url": "https://mcp.aiven.live/mcp"
+    }
+  }
+}
+```
+
 #### Read-Only Mode (Remote)
 
 Enable read-only mode by adding `?read_only=true` to the URL. All write operations will be excluded from the MCP:
@@ -137,7 +153,7 @@ You must provide your Aiven API token via the `AIVEN_TOKEN` environment variable
 claude mcp add --scope user aiven-mcp -e AIVEN_TOKEN=your-token-here -- npx -y mcp-aiven
 ```
 
-**Cursor, VS Code** -- add to your MCP client config:
+**Cursor, VS Code, Kiro** -- add to your MCP client config:
 
 ```json
 {
@@ -156,6 +172,7 @@ claude mcp add --scope user aiven-mcp -e AIVEN_TOKEN=your-token-here -- npx -y m
 Config file locations:
 - Cursor: Cursor Settings > MCP Servers
 - VS Code: `.vscode/mcp.json` in your workspace
+- Kiro: `~/.kiro/settings/mcp.json` (user) or `.kiro/settings/mcp.json` (workspace)
 
 ### Option 3: Local development
 
@@ -307,6 +324,16 @@ While rejections continue, the server logs a misconfig warning at most once ever
 | Tool | Description |
 |---|---|
 | `aiven_docs_search` | Search the official Aiven documentation in natural language. Only available on the hosted server (`https://mcp.aiven.live/mcp`) — not exposed in self-hosted deployments. |
+
+## Privacy Policy
+
+Use of the hosted MCP server and the Aiven platform is subject to the [Aiven Privacy Policy](https://aiven.io/privacy). For details on Aiven's certifications and data protection practices, see [Security and compliance](https://aiven.io/security-compliance).
+
+## Support
+
+- Bugs and feature requests: [GitHub Issues](https://github.com/Aiven-Open/mcp-aiven/issues)
+- Aiven platform and account support: [Aiven Support](https://aiven.io/support-services)
+- Security vulnerabilities: see the [security policy](https://github.com/Aiven-Open/mcp-aiven/blob/main/SECURITY.md)
 
 ## Contributing
 
