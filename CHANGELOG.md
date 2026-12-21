@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.23.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.22.1...v1.23.0) (2026-12-21)
+
+
+### Features
+
+* Support creating applications from public container images ([#212](https://github.com/Aiven-Open/mcp-aiven/issues/212)) ([d462484](https://github.com/Aiven-Open/mcp-aiven/commit/d46248405758895fe4f89a18fb4de475c8b8a824))
+
+
+### Bug Fixes
+
+* add privacy policy, security, and add to kiro one click button to readme ([#221](https://github.com/Aiven-Open/mcp-aiven/issues/221)) ([84ff8cc](https://github.com/Aiven-Open/mcp-aiven/commit/84ff8cc09461156cce792fe256b7072fb0f6ce1b))
+
 ## [1.22.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.22.0...v1.22.1) (2026-12-15)
 
 
