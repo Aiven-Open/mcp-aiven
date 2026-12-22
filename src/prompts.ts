@@ -27,13 +27,22 @@ export function readOnlyInstructions(
   );
 }
 
+export const ORG_READ_ONLY_INSTRUCTIONS =
+  "This server is running in READ-ONLY mode because the user's Aiven organization admin restricted " +
+  'MCP connections to read-only operations, so write tools are unavailable. ' +
+  'You CANNOT create, update, or delete any resources. ' +
+  'If the user asks to make changes, inform them that their organization admin has restricted MCP ' +
+  'to read-only and only an admin can lift that restriction.';
+
 export function connectionInfoInstructions(
   allowSecrets: boolean,
   readOnly: boolean,
-  transport: 'stdio' | 'http'
+  transport: 'stdio' | 'http',
+  orgReadOnly: boolean
 ): string {
-  const howToDisableReadOnly =
-    transport === 'http'
+  const howToDisableReadOnly = orgReadOnly
+    ? 'an organization admin must lift the read-only restriction for MCP.'
+    : transport === 'http'
       ? 'reconnect without `read_only=true`.'
       : 'set AIVEN_READ_ONLY=false.';
   const howToEnable =

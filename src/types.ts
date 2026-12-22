@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { CallToolResult, TextContent } from '@modelcontextprotocol/sdk/types.js';
 import { applyToolResultCharCap } from './tool-result-limit.js';
+import type { McpPolicyResult } from './org-policy.js';
 
 export enum ServiceCategory {
   Core = 'core',
@@ -10,6 +11,7 @@ export enum ServiceCategory {
   Integrations = 'integrations',
   OpenSearch = 'opensearch',
   Context = 'context',
+  ClickHouse = 'clickhouse',
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
@@ -30,6 +32,8 @@ export interface McpRequestOptions {
   readonly allowSecrets: boolean;
   readonly writeAllowlist: ReadonlySet<string> | undefined;
   readonly clientIp?: string | undefined;
+  /** Every MCP-enabled organization of the user restricts MCP to read-only (see org-policy.ts). */
+  readonly orgReadOnly?: boolean | undefined;
 }
 
 export type McpServerFactory = (
@@ -99,6 +103,8 @@ export interface HandlerContext {
   requestId?: string | undefined;
   toolReasoning?: string | null | undefined;
   confirm?: ((message: string) => Promise<boolean>) | undefined;
+  /** The MCP policy read for this call before a write tool's handler runs (see guardWriteTool). */
+  orgPolicy?: McpPolicyResult | undefined;
 }
 
 export interface ToolDefinition<TInput extends z.ZodType = z.ZodType> {
@@ -241,6 +247,46 @@ export interface ExecutePgQueryOptions {
   toolName?: string | undefined;
   requestId?: string | undefined;
   toolReasoning?: string | null | undefined;
+}
+
+// ---------- ClickHouse ----------
+
+export enum ClickHouseToolName {
+  Read = 'aiven_clickhouse_read',
+  Write = 'aiven_clickhouse_write',
+}
+
+/** How a ClickHouse tool call ended before or after reaching the database; logged as outcome=<value>. */
+export enum ToolOutcome {
+  Success = 'success',
+  BlockedStatement = 'blocked_statement',
+  ApiError = 'api_error',
+  PolicyReadOnly = 'policy_read_only',
+  PolicyMcpDisabled = 'policy_mcp_disabled',
+  PolicyUnknown = 'policy_unknown',
+  FailedMidExecution = 'failed_mid_execution',
+}
+
+export enum EndpointFailure {
+  NotClickHouse = 'not_clickhouse',
+  NotRunning = 'not_running',
+  NoEndpoint = 'no_endpoint',
+  NoCredentials = 'no_credentials',
+  PrivateNetwork = 'private_network',
+}
+
+export enum ClickHouseOutcome {
+  Timeout = 'timeout',
+  TooLarge = 'too_large',
+  AuthFailed = 'auth_failed',
+  AccessDenied = 'access_denied',
+  ReadonlyViolation = 'readonly_violation',
+  FormatNotAllowed = 'format_not_allowed',
+  SqlError = 'sql_error',
+  QueryFailed = 'query_failed',
+  ServerError = 'server_error',
+  ConnectFailed = 'connect_failed',
+  TlsFailed = 'tls_failed',
 }
 
 // ---------- Application ----------
