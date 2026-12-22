@@ -113,3 +113,66 @@ describe('API error responses', () => {
     expect(error).toMatchObject({ status: 400, errorCode: 'unable_to_parse_query' });
   });
 });
+
+describe('include_secrets default', () => {
+  const client = new AivenClient({ ...baseConfig, transport: 'stdio', mcpAcornSecret: undefined });
+
+  async function queryFor(
+    method: 'get' | 'post' | 'put' | 'delete',
+    path: string,
+    query?: Record<string, string | number | boolean | undefined>
+  ): Promise<unknown> {
+    requestMock.mockClear();
+    const opts = { token: 'tok', ...(query ? { query } : {}) };
+    if (method === 'get') await client.get(path, opts);
+    else if (method === 'post') await client.post(path, {}, opts);
+    else if (method === 'put') await client.put(path, {}, opts);
+    else await client.delete(path, opts);
+    const call = requestMock.mock.calls[0] as [string, string, { params?: { query?: unknown } }];
+    return call[2].params?.query;
+  }
+
+  it.each([
+    '/project/p/service',
+    '/project/p/service/s',
+    '/project/p/service/s/user/u',
+    '/project/p/integration_endpoint/e',
+  ])('sends include_secrets=false on GET %s', async (path) => {
+    expect(await queryFor('get', path)).toEqual({ include_secrets: false });
+  });
+
+  it('keeps other query params', async () => {
+    expect(await queryFor('get', '/project/p/service', { view: 'basic' })).toEqual({
+      view: 'basic',
+      include_secrets: false,
+    });
+  });
+
+  it('does not override an explicit include_secrets=true', async () => {
+    expect(await queryFor('get', '/project/p/service/s', { include_secrets: true })).toEqual({
+      include_secrets: true,
+    });
+  });
+
+  it('does not override an explicit include_secrets=false', async () => {
+    expect(await queryFor('get', '/project/p/service/s', { include_secrets: false })).toEqual({
+      include_secrets: false,
+    });
+  });
+
+  it.each([
+    '/project',
+    '/project/p/service/s/topic',
+    '/project/p/service/s/connectors',
+    '/project/p/service/s/logs',
+    '/project/p/integration_endpoint_types',
+    '/project/p/service/s/user',
+  ])('does not add include_secrets to GET %s', async (path) => {
+    expect(await queryFor('get', path)).toBeUndefined();
+  });
+
+  it('does not add include_secrets to non-GET requests', async () => {
+    expect(await queryFor('put', '/project/p/service/s')).toBeUndefined();
+    expect(await queryFor('delete', '/project/p/service/s')).toBeUndefined();
+  });
+});

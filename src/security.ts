@@ -10,6 +10,12 @@ export const REDACTED_FIELDS = new Set([
 ]);
 
 const REDACTED_KEY = /(?:^|\.)(password|token|secret|api_key|access_key|access_secret|secret_key|auth_token|private_key|client_secret|connection_string|sasl_password|keystore_password|truststore_password|.*_uri|.*_url|ca_cert|client_cert|client_key|ssl_cert|ssl_key|certificate|.*_cert|.*_key|.*_ca|.*_certificate|.*_pem)$/i;
+// Extra key name patterns that REDACTED_KEY does not cover (it matches exact names and a few suffixes), such as
+// engine-specific variants and dotted connector-style names. Every branch is anchored to the end of the key, so
+// neutral names like `token_type`, `max_tokens` or `key_schema` are left alone, as are bare `key` (message keys)
+// and bare container-style names.
+const REDACTED_KEY_EXTRA =
+  /(?:password|passwd|passphrase|secret|credentials\.json|authorization|cookie|apikey|[._-]token|secret[._]access[._]key|private[._]key|account[._]key|connection[._](?:url|uri|string)|auth[._]user[._]info|jaas[._]config)$/i;
 // NOTE: the URI branch is intentionally NOT ^-anchored — secrets frequently appear
 // mid-string (e.g. "error connecting to postgres://user:pass@host/db" in log lines).
 // `\s` in the password class stops a match from greedily spanning whitespace.
@@ -158,7 +164,7 @@ export function redactSensitiveData<T>(data: T): T {
   const json = JSON.stringify(data, (key, value: unknown) => {
     if (!key) return value;
 
-    if (REDACTED_KEY.test(key)) return REDACTED_PLACEHOLDER;
+    if (REDACTED_KEY.test(key) || REDACTED_KEY_EXTRA.test(key)) return REDACTED_PLACEHOLDER;
     if (typeof value === 'string' && SENSITIVE_VALUE.test(value)) return REDACTED_PLACEHOLDER;
 
     return value;
