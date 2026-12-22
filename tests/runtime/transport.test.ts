@@ -296,11 +296,29 @@ describe('parseMcpQueryParams', () => {
       });
     });
 
-    it('applies when server-level readOnly is enforced via env, even without ?read_only in the query', () => {
+    const serverReadOnlyOptions = (
+      writeAllowlist: ReadonlySet<string> | undefined
+    ): ReturnType<typeof parseMcpQueryParams> => ({
+      options: { readOnly: true, categories: undefined, allowSecrets: false, writeAllowlist },
+    });
+
+    it('cannot re-enable write tools when server readOnly=true and the server has no allowlist', () => {
       const result = parseMcpQueryParams({ write_allowlist: 'aiven_kafka_topic_create' }, true);
-      expect(result).toMatchObject({
-        options: { readOnly: true, writeAllowlist: new Set(['aiven_kafka_topic_create']) },
-      });
+      expect(result).toEqual(serverReadOnlyOptions(undefined));
+    });
+
+    it('uses the server allowlist when server readOnly=true', () => {
+      const result = parseMcpQueryParams({}, true, new Set(['aiven_kafka_topic_create']));
+      expect(result).toEqual(serverReadOnlyOptions(new Set(['aiven_kafka_topic_create'])));
+    });
+
+    it('can only narrow the server allowlist when server readOnly=true', () => {
+      const result = parseMcpQueryParams(
+        { write_allowlist: 'aiven_kafka_topic_create,aiven_pg_write' },
+        true,
+        new Set(['aiven_kafka_topic_create', 'aiven_kafka_topic_update'])
+      );
+      expect(result).toEqual(serverReadOnlyOptions(new Set(['aiven_kafka_topic_create'])));
     });
 
     it('rejects array values (duplicate param injection)', () => {
