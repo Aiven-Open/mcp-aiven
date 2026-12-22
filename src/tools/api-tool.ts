@@ -119,6 +119,7 @@ export function createApiTool(config: ApiToolConfig, client: AivenClient): ToolD
           toolName: config.name,
           requestId: context?.requestId,
           toolReasoning: context?.toolReasoning,
+          timeout: config.timeout,
         };
 
         const data = await executeRequest(client, config, apiArgs, pathParams, opts);

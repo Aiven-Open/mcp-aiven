@@ -26,6 +26,7 @@ import { serviceTypeConfigOverrides } from './service-type-shape.js';
 import { plansConfigOverrides } from './plans-shape.js';
 import { integrationConfigOverrides } from './integrations/overrides.js';
 import { serviceGetConfigOverrides } from './service-get-shape.js';
+import { managedAgentsConfigOverrides } from './managed-agents-shape.js';
 import { createRequire } from 'node:module';
 import { TOOL_LIST_PICKER_SUFFIX } from '../prompts.js';
 
@@ -41,6 +42,7 @@ interface ManifestEntry {
   destructive?: boolean;
   openWorld?: boolean;
   defaults?: Record<string, unknown>;
+  timeout?: number;
   body_key?: string;
   response_filter?: ResponseFilterConfig;
 }
@@ -70,6 +72,7 @@ const CATEGORY_MAP: Record<string, ServiceCategory> = {
   integrations: ServiceCategory.Integrations,
   opensearch: ServiceCategory.OpenSearch,
   context: ServiceCategory.Context,
+  'managed-agents': ServiceCategory.ManagedAgents,
 };
 
 function toCategory(cat: string): ServiceCategory {
@@ -195,6 +198,7 @@ export function loadApiTools(client: AivenClient): ToolDefinition[] {
           entry.openWorld
         ),
         defaults: entry.defaults,
+        timeout: entry.timeout,
         bodyKey: entry.body_key,
         responseFilter: entry.response_filter,
         // Metrics responses are too large to return whole; the overrides add overview/detail
@@ -206,6 +210,7 @@ export function loadApiTools(client: AivenClient): ToolDefinition[] {
         ...integrationConfigOverrides(entry.name, inputSchema, client),
         ...serviceGetConfigOverrides(entry.name),
         ...plansConfigOverrides(entry.name, inputSchema),
+        ...managedAgentsConfigOverrides(entry.name),
       },
       client
     );

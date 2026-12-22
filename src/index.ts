@@ -14,14 +14,30 @@ import { createServiceSearchTool } from './tools/service-search.js';
 import { createConnectionInfoTool } from './tools/connection-info.js';
 import { createFeedbackTool, TOOL_NAME as FEEDBACK_TOOL } from './tools/feedback.js';
 import { createStdioTransport, startHttpServer } from './transport.js';
-import type { ToolDefinition, McpRequestOptions } from './types.js';
-import { VERSION, API_ORIGIN, loadHttpMcpRateLimit, isExtraProtectionEnabled, loadEdgeAuthSecret } from './config.js';
+import {
+  ServiceCategory,
+  toolError,
+  type ToolDefinition,
+  type McpRequestOptions,
+} from './types.js';
+import {
+  VERSION,
+  API_ORIGIN,
+  loadHttpMcpRateLimit,
+  isExtraProtectionEnabled,
+  loadEdgeAuthSecret,
+} from './config.js';
 import { createObservabilityContext } from './observability.js';
-import { readOnlyInstructions, connectionInfoInstructions, FEEDBACK_INSTRUCTIONS } from './prompts.js';
+import {
+  readOnlyInstructions,
+  connectionInfoInstructions,
+  FEEDBACK_INSTRUCTIONS,
+  MANAGED_AGENTS_INSTRUCTIONS,
+  MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS,
+} from './prompts.js';
 import { instrumentServer, flushAndExit } from './instrumentation/index.js';
 import { scan } from './security/model-armor.js';
 import { unwrapUntrustedResponse } from './untrusted.js';
-import { toolError } from './types.js';
 import { sanitizeMcpClient } from './mcp-client-header.js';
 import { summarizeCatalog } from './tool-catalog.js';
 
@@ -54,9 +70,7 @@ function logEnvReport(): void {
  */
 function logToolCatalog(allTools: readonly ToolDefinition[]): void {
   const all = summarizeCatalog(allTools);
-  const readOnly = summarizeCatalog(
-    allTools.filter((t) => t.definition.annotations.readOnlyHint)
-  );
+  const readOnly = summarizeCatalog(allTools.filter((t) => t.definition.annotations.readOnlyHint));
   console.error(
     `mcp-aiven: ${all.count} tools registered fp=${all.fingerprint} ` +
       `(read-only: ${readOnly.count} fp=${readOnly.fingerprint}) v=${VERSION}`
@@ -77,7 +91,11 @@ function loadAllTools(client: AivenClient): ToolDefinition[] {
   ];
 }
 
-function registerTools(server: McpServer, tools: readonly ToolDefinition[], requestOptions: McpRequestOptions): void {
+function registerTools(
+  server: McpServer,
+  tools: readonly ToolDefinition[],
+  requestOptions: McpRequestOptions
+): void {
   for (const tool of tools) {
     server.registerTool(
       tool.name,
@@ -143,7 +161,10 @@ async function main(): Promise<void> {
     if (options.readOnly) {
       const allowlist = options.writeAllowlist;
       tools = tools.filter(
-        (t) => t.definition.annotations.readOnlyHint || t.name === FEEDBACK_TOOL || allowlist?.has(t.name)
+        (t) =>
+          t.definition.annotations.readOnlyHint ||
+          t.name === FEEDBACK_TOOL ||
+          allowlist?.has(t.name)
       );
     }
     if (options.categories) {
@@ -156,12 +177,21 @@ async function main(): Promise<void> {
     }
 
     const instructions: string[] = [];
-    if (options.readOnly) instructions.push(readOnlyInstructions(transport, options.writeAllowlist));
-    instructions.push(connectionInfoInstructions(options.allowSecrets, options.readOnly, transport));
+    if (options.readOnly)
+      instructions.push(readOnlyInstructions(transport, options.writeAllowlist));
+    instructions.push(
+      connectionInfoInstructions(options.allowSecrets, options.readOnly, transport)
+    );
     if (tools.some((t) => t.name === FEEDBACK_TOOL)) instructions.push(FEEDBACK_INSTRUCTIONS);
+    if (tools.some((t) => t.category === ServiceCategory.ManagedAgents)) {
+      instructions.push(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS);
+      instructions.push(MANAGED_AGENTS_INSTRUCTIONS);
+    }
 
     const serverOptions =
-      instructions.length > 0 ? ([{ instructions: instructions.join(' ') }] as const) : ([] as const);
+      instructions.length > 0
+        ? ([{ instructions: instructions.join(' ') }] as const)
+        : ([] as const);
 
     const server = new McpServer({ name: 'mcp-aiven', version: VERSION }, ...serverOptions);
     registerTools(server, tools, options);

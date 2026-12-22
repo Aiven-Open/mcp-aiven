@@ -42,6 +42,7 @@ const SCOPE_TO_CATEGORY: Record<string, ServiceCategory> = {
   integrations: ServiceCategory.Integrations,
   opensearch: ServiceCategory.OpenSearch,
   context: ServiceCategory.Context,
+  'managed-agents': ServiceCategory.ManagedAgents,
 };
 
 const VALID_SCOPES = Object.freeze(['all', ...Object.keys(SCOPE_TO_CATEGORY)]);

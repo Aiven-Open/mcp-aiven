@@ -256,6 +256,17 @@ describe('parseMcpQueryParams', () => {
         },
       });
     });
+
+    it('parses ?services_scope=managed-agents with implicit core', () => {
+      const result = parseMcpQueryParams({ services_scope: 'managed-agents' }, false);
+      expect(result).toEqual({
+        options: {
+          readOnly: false,
+          categories: new Set([ServiceCategory.Core, ServiceCategory.ManagedAgents]),
+          allowSecrets: false,
+        },
+      });
+    });
   });
 
   describe('write_allowlist', () => {
