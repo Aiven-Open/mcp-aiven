@@ -37,6 +37,7 @@ export interface HttpServerConfig {
   scopes: string[];
   rateLimit: HttpMcpRateLimitConfig;
   readOnly: boolean;
+  writeAllowlist?: ReadonlySet<string> | undefined;
   extraProtection: boolean;
   edgeAuthSecret: string | undefined;
 }
@@ -164,7 +165,8 @@ const ALLOWED_MCP_QUERY_PARAMS = new Set([
 
 export function parseMcpQueryParams(
   query: Record<string, unknown>,
-  serverReadOnly: boolean
+  serverReadOnly: boolean,
+  serverWriteAllowlist?: ReadonlySet<string>
 ): { options: McpRequestOptions } | { error: string } {
   const unknownParams = Object.keys(query).filter((k) => !ALLOWED_MCP_QUERY_PARAMS.has(k));
   if (unknownParams.length > 0) {
@@ -220,9 +222,23 @@ export function parseMcpQueryParams(
     return { error: 'Invalid value for write_allowlist: must be a comma-separated string' };
   }
 
-  const writeAllowlist = readOnly ? parseWriteAllowlist(rawWriteAllowlist) : undefined;
+  const requestedWriteAllowlist = readOnly ? parseWriteAllowlist(rawWriteAllowlist) : undefined;
+  // When the operator sets AIVEN_READ_ONLY=true, AIVEN_WRITE_ALLOWLIST is the ceiling:
+  // the client's ?write_allowlist= can narrow it but never add to it.
+  const writeAllowlist = serverReadOnly
+    ? narrowWriteAllowlist(serverWriteAllowlist, requestedWriteAllowlist)
+    : requestedWriteAllowlist;
 
   return { options: { readOnly, categories: parsed.categories, allowSecrets, writeAllowlist } };
+}
+
+function narrowWriteAllowlist(
+  server: ReadonlySet<string> | undefined,
+  requested: ReadonlySet<string> | undefined
+): ReadonlySet<string> | undefined {
+  if (!server || !requested) return server;
+  const narrowed = [...requested].filter((name) => server.has(name));
+  return narrowed.length > 0 ? new Set(narrowed) : undefined;
 }
 
 export function declaresElicitation(body: unknown): boolean {
@@ -318,7 +334,11 @@ export function startHttpServer(
 
   app.post(['/mcp', '/mcp/:tenant'], mcpPostBearerRateLimit, authMiddleware, mcpJsonParser, (req: Request, res: Response) => {
     void (async (): Promise<void> => {
-      const parsed = parseMcpQueryParams(req.query as Record<string, unknown>, config.readOnly);
+      const parsed = parseMcpQueryParams(
+        req.query as Record<string, unknown>,
+        config.readOnly,
+        config.writeAllowlist
+      );
       if ('error' in parsed) {
         res.status(400).json({ error: parsed.error });
         return;
