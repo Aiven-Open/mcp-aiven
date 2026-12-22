@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.23.0...v1.23.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* tighten service data handling in tool responses ([#222](https://github.com/Aiven-Open/mcp-aiven/issues/222)) ([641535a](https://github.com/Aiven-Open/mcp-aiven/commit/641535acfd251fb589f4931b4d81e2c44462d240))
+
 ## [1.23.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.22.1...v1.23.0) (2026-12-21)
 
 
