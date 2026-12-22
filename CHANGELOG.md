@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.23.1...v1.24.0) (2026-12-22)
+
+
+### Features
+
+* implement elicitation for the send feedback tool ([#220](https://github.com/Aiven-Open/mcp-aiven/issues/220)) ([da96fe3](https://github.com/Aiven-Open/mcp-aiven/commit/da96fe3b6d97436a54054fd8224528e4f859a7cd))
+
 ## [1.23.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.23.0...v1.23.1) (2026-12-22)
 
 
