@@ -98,6 +98,7 @@ export interface HandlerContext {
   clientIp?: string | undefined;
   requestId?: string | undefined;
   toolReasoning?: string | null | undefined;
+  confirm?: ((message: string) => Promise<boolean>) | undefined;
 }
 
 export interface ToolDefinition<TInput extends z.ZodType = z.ZodType> {

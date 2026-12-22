@@ -1,10 +1,12 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import express from 'express';
 import rateLimit, { type Options } from 'express-rate-limit';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import type { Server } from 'node:http';
 import type { Request, Response, NextFunction } from 'express';
 import { HOST, parseScopes, parseWriteAllowlist, isMaintenanceMode, isExtraProtectionEnabled, loadEdgeAuthSecret } from './config.js';
 import type { HttpMcpRateLimitConfig } from './config.js';
@@ -223,13 +225,34 @@ export function parseMcpQueryParams(
   return { options: { readOnly, categories: parsed.categories, allowSecrets, writeAllowlist } };
 }
 
+export function declaresElicitation(body: unknown): boolean {
+  return isInitializeRequest(body) && body.params.capabilities.elicitation !== undefined;
+}
+
+const SESSION_IDLE_MS = 60 * 60_000;
+const MAX_SESSIONS = 1000;
+
 export function startHttpServer(
   createServer: McpServerFactory,
   config: HttpServerConfig
-): void {
+): Server {
   if (config.extraProtection && !config.edgeAuthSecret) {
     throw new Error('MCP_EDGE_AUTH_SECRET environment variable is required when EXTRA_PROTECTION=true');
   }
+
+  const sessions = new Map<
+    string,
+    { transport: StreamableHTTPServerTransport; tokenHash: string; lastSeen: number }
+  >();
+  setInterval(() => {
+    const cutoff = Date.now() - SESSION_IDLE_MS;
+    for (const [id, session] of sessions) {
+      if (session.lastSeen < cutoff) {
+        sessions.delete(id);
+        void session.transport.close();
+      }
+    }
+  }, 60_000).unref();
 
   const app = express();
   const openAiAppsChallengeToken = process.env['OPENAI_APPS_CHALLENGE_TOKEN'];
@@ -306,17 +329,40 @@ export function startHttpServer(
         extraProtection: config.extraProtection,
         edgeAuthSecret: config.edgeAuthSecret,
       });
-      const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
-      const mcpServer = createServer({
-        ...parsed.options,
-        ...(clientIp !== undefined ? { clientIp } : {}),
-      });
-      await mcpServer.connect(transport as unknown as Transport);
       (req as Request & { auth: { token: string; clientId: string; scopes: string[] } }).auth = {
         token,
         clientId: 'aiven',
         scopes: [],
       };
+
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      const session = sessions.get(req.header('mcp-session-id') ?? '');
+      if (session && session.tokenHash === tokenHash) {
+        session.lastSeen = Date.now();
+        await session.transport.handleRequest(req, res, req.body);
+        return;
+      }
+
+      const serverOptions = { ...parsed.options, ...(clientIp !== undefined ? { clientIp } : {}) };
+
+      if (sessions.size < MAX_SESSIONS && declaresElicitation(req.body)) {
+        const transport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: randomUUID,
+          onsessioninitialized: (id): void => {
+            sessions.set(id, { transport, tokenHash, lastSeen: Date.now() });
+          },
+        });
+        transport.onclose = (): void => {
+          if (transport.sessionId) sessions.delete(transport.sessionId);
+        };
+        await createServer(serverOptions).connect(transport as unknown as Transport);
+        await transport.handleRequest(req, res, req.body);
+        return;
+      }
+
+      const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+      const mcpServer = createServer(serverOptions);
+      await mcpServer.connect(transport as unknown as Transport);
 
       await transport.handleRequest(req, res, req.body);
     })().catch((err: unknown) => {
@@ -340,7 +386,7 @@ export function startHttpServer(
     }
   });
 
-  app.listen(config.port, () => {
+  return app.listen(config.port, () => {
     console.error(`mcp-aiven: HTTP listening on port ${config.port}`);
   });
 }

@@ -15,7 +15,13 @@ import { createConnectionInfoTool } from './tools/connection-info.js';
 import { createFeedbackTool, TOOL_NAME as FEEDBACK_TOOL } from './tools/feedback.js';
 import { createStdioTransport, startHttpServer } from './transport.js';
 import type { ToolDefinition, McpRequestOptions } from './types.js';
-import { VERSION, API_ORIGIN, loadHttpMcpRateLimit, isExtraProtectionEnabled, loadEdgeAuthSecret } from './config.js';
+import {
+  VERSION,
+  API_ORIGIN,
+  loadHttpMcpRateLimit,
+  isExtraProtectionEnabled,
+  loadEdgeAuthSecret,
+} from './config.js';
 import { createObservabilityContext } from './observability.js';
 import { readOnlyInstructions, connectionInfoInstructions, FEEDBACK_INSTRUCTIONS } from './prompts.js';
 import { instrumentServer, flushAndExit } from './instrumentation/index.js';
@@ -24,6 +30,7 @@ import { unwrapUntrustedResponse } from './untrusted.js';
 import { toolError } from './types.js';
 import { sanitizeMcpClient } from './mcp-client-header.js';
 import { summarizeCatalog } from './tool-catalog.js';
+import { createConfirm } from './elicitation.js';
 
 /** Streamable HTTP: inbound `/mcp` `User-Agent` (SDK `requestInfo.headers`). */
 function mcpClientFromRequestInfo(requestInfo: unknown): string | undefined {
@@ -101,6 +108,7 @@ function registerTools(server: McpServer, tools: readonly ToolDefinition[], requ
           clientIp: requestOptions.clientIp,
           requestId: obsContext.requestId,
           toolReasoning: obsContext.toolReasoning,
+          confirm: createConfirm(server, extra),
         };
 
         // Scan tool input for prompt injection / jailbreak before acting on it.
