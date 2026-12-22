@@ -7,6 +7,7 @@ import { AivenClient } from './client.js';
 import { loadApiTools } from './tools/registry.js';
 import { createKafkaCustomTools } from './tools/kafka/index.js';
 import { createPgCustomTools } from './tools/pg/index.js';
+import { createClickHouseCustomTools } from './tools/clickhouse/index.js';
 import { createApplicationTools } from './tools/applications/index.js';
 import { createDocsTools } from './tools/docs/index.js';
 import { createOpenSearchCustomTools } from './tools/opensearch/index.js';
@@ -14,7 +15,7 @@ import { createServiceSearchTool } from './tools/service-search.js';
 import { createConnectionInfoTool } from './tools/connection-info.js';
 import { createFeedbackTool, TOOL_NAME as FEEDBACK_TOOL } from './tools/feedback.js';
 import { createStdioTransport, startHttpServer } from './transport.js';
-import type { ToolDefinition, McpRequestOptions } from './types.js';
+import type { AivenConfig, ToolDefinition, McpRequestOptions } from './types.js';
 import {
   VERSION,
   API_ORIGIN,
@@ -23,7 +24,18 @@ import {
   loadEdgeAuthSecret,
 } from './config.js';
 import { createObservabilityContext } from './observability.js';
-import { readOnlyInstructions, connectionInfoInstructions, FEEDBACK_INSTRUCTIONS } from './prompts.js';
+import {
+  readOnlyInstructions,
+  connectionInfoInstructions,
+  FEEDBACK_INSTRUCTIONS,
+  ORG_READ_ONLY_INSTRUCTIONS,
+} from './prompts.js';
+import {
+  fetchMcpPolicyUncached,
+  guardWriteTool,
+  isOrgGuardedTool,
+  isReadOnlyByPolicy,
+} from './org-policy.js';
 import { instrumentServer, flushAndExit } from './instrumentation/index.js';
 import { scan } from './security/model-armor.js';
 import { unwrapUntrustedResponse } from './untrusted.js';
@@ -71,11 +83,12 @@ function logToolCatalog(allTools: readonly ToolDefinition[]): void {
   console.error(`mcp-aiven: tools=${all.names.join(',')}`);
 }
 
-function loadAllTools(client: AivenClient): ToolDefinition[] {
+function loadAllTools(client: AivenClient, transport: AivenConfig['transport']): ToolDefinition[] {
   return [
     ...loadApiTools(client),
     ...createKafkaCustomTools(client),
     ...createPgCustomTools(client),
+    ...createClickHouseCustomTools(client, transport),
     ...createApplicationTools(client),
     ...createOpenSearchCustomTools(client),
     ...createDocsTools(),
@@ -84,7 +97,12 @@ function loadAllTools(client: AivenClient): ToolDefinition[] {
   ];
 }
 
-function registerTools(server: McpServer, tools: readonly ToolDefinition[], requestOptions: McpRequestOptions): void {
+function registerTools(
+  server: McpServer,
+  client: AivenClient,
+  tools: readonly ToolDefinition[],
+  requestOptions: McpRequestOptions
+): void {
   for (const tool of tools) {
     server.registerTool(
       tool.name,
@@ -111,6 +129,10 @@ function registerTools(server: McpServer, tools: readonly ToolDefinition[], requ
           confirm: createConfirm(server, extra),
         };
 
+        // The organization's read-only setting, read fresh: the tool list can be out of date.
+        const guard = await guardWriteTool(client, tool, context);
+        if (guard.refusal) return guard.refusal;
+
         // Scan tool input for prompt injection / jailbreak before acting on it.
         // Skip `reasoning` (model-generated metadata) and send the raw JSON params.
         const scanParams = Object.fromEntries(
@@ -120,7 +142,7 @@ function registerTools(server: McpServer, tools: readonly ToolDefinition[], requ
         const inputBlocked = await scan(inputText);
         if (inputBlocked) return toolError(inputBlocked);
 
-        const result = await tool.handler(params, context);
+        const result = await tool.handler(params, { ...context, orgPolicy: guard.policy });
 
         // Scan tool output so poisoned Aiven data can't inject the user's LLM.
         // Unwrap our own untrusted-data boundary first — its warning text would
@@ -143,16 +165,18 @@ async function main(): Promise<void> {
   const config = loadConfig(transport);
   const client = new AivenClient(config);
 
-  const allTools: readonly ToolDefinition[] = loadAllTools(client);
+  const allTools: readonly ToolDefinition[] = loadAllTools(client, transport);
   logToolCatalog(allTools);
 
   function createMcpServer(options: McpRequestOptions): McpServer {
+    const orgReadOnly = options.orgReadOnly ?? false;
+    const readOnly = options.readOnly || orgReadOnly;
+    // An organization admin's restriction outranks the user's write allowlist.
+    const writeAllowlist = orgReadOnly ? undefined : options.writeAllowlist;
+
     let tools: readonly ToolDefinition[] = allTools;
-    if (options.readOnly) {
-      const allowlist = options.writeAllowlist;
-      tools = tools.filter(
-        (t) => t.definition.annotations.readOnlyHint || t.name === FEEDBACK_TOOL || allowlist?.has(t.name)
-      );
+    if (readOnly) {
+      tools = tools.filter((t) => !isOrgGuardedTool(t) || writeAllowlist?.has(t.name));
     }
     if (options.categories) {
       const allowed = options.categories;
@@ -160,19 +184,25 @@ async function main(): Promise<void> {
     }
 
     if (options.allowSecrets) {
-      tools = [...tools, ...createConnectionInfoTool(client, options.readOnly)];
+      tools = [...tools, ...createConnectionInfoTool(client, readOnly)];
     }
 
     const instructions: string[] = [];
-    if (options.readOnly) instructions.push(readOnlyInstructions(transport, options.writeAllowlist));
-    instructions.push(connectionInfoInstructions(options.allowSecrets, options.readOnly, transport));
+    if (readOnly) {
+      instructions.push(
+        orgReadOnly ? ORG_READ_ONLY_INSTRUCTIONS : readOnlyInstructions(transport, writeAllowlist)
+      );
+    }
+    instructions.push(
+      connectionInfoInstructions(options.allowSecrets, readOnly, transport, orgReadOnly)
+    );
     if (tools.some((t) => t.name === FEEDBACK_TOOL)) instructions.push(FEEDBACK_INSTRUCTIONS);
 
     const serverOptions =
       instructions.length > 0 ? ([{ instructions: instructions.join(' ') }] as const) : ([] as const);
 
     const server = new McpServer({ name: 'mcp-aiven', version: VERSION }, ...serverOptions);
-    registerTools(server, tools, options);
+    registerTools(server, client, tools, options);
     return server;
   }
 
@@ -188,11 +218,17 @@ async function main(): Promise<void> {
       readOnly: config.readOnly,
       extraProtection: isExtraProtectionEnabled(),
       edgeAuthSecret: loadEdgeAuthSecret(),
+      client,
     });
   } else {
+    // Read once: a stdio process serves one token, and the tool list is fixed for the session.
+    const orgReadOnly = isReadOnlyByPolicy(
+      await fetchMcpPolicyUncached(client, { token: config.token })
+    );
     const server = instrumentServer(
       createMcpServer({
         readOnly: config.readOnly,
+        orgReadOnly,
         categories: config.categories,
         allowSecrets: config.allowSecrets,
         writeAllowlist: config.writeAllowlist,
