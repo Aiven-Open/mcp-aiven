@@ -1,6 +1,6 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is inside a fresh mkdtemp directory */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -111,9 +111,6 @@ export default function trustThrowawayCa(): () => void {
     return (): void => undefined;
   }
   const { dir, cleanup } = generated.certificates;
-  // A ClickHouse container mounts these files and runs as a non-root user.
-  chmodSync(dir, 0o755);
-  chmodSync(path.join(dir, 'server-key.pem'), 0o644);
   process.env[CERT_DIR_ENV] = dir;
   process.env['NODE_EXTRA_CA_CERTS'] = path.join(dir, 'ca.pem');
   return cleanup;

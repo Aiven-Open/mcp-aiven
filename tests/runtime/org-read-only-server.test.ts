@@ -194,40 +194,60 @@ describe('stdio: organization read-only policy', () => {
     expect(mixed.instructions).not.toContain('READ-ONLY');
   });
 
-  it('lists both ClickHouse tools by default and treats them like every other tool', async () => {
-    policyAnswer = { status: 200, body: { organizations: [ORG_WRITABLE] } };
-    await withStdio({}, ({ toolNames }) => {
-      expect(toolNames).toContain(CLICKHOUSE_READ_TOOL);
-      expect(toolNames).toContain(CLICKHOUSE_WRITE_TOOL);
-    });
-    await withStdio({ AIVEN_READ_ONLY: 'true' }, ({ toolNames }) => {
-      expect(toolNames).toContain(CLICKHOUSE_READ_TOOL);
-      expect(toolNames).not.toContain(CLICKHOUSE_WRITE_TOOL);
-    });
-    await withStdio(
-      { AIVEN_READ_ONLY: 'true', AIVEN_WRITE_ALLOWLIST: CLICKHOUSE_WRITE_TOOL },
-      ({ toolNames }) => {
-        expect(toolNames).toContain(CLICKHOUSE_WRITE_TOOL);
-        expect(toolNames).not.toContain(WRITE_TOOL);
-      }
-    );
-    await withStdio({ AIVEN_SERVICES_SCOPE: 'clickhouse' }, ({ toolNames }) => {
-      expect(toolNames).toContain(CLICKHOUSE_READ_TOOL);
-      expect(toolNames).toContain(CLICKHOUSE_WRITE_TOOL);
-      expect(toolNames).not.toContain(WRITE_TOOL);
-    });
-    await withStdio({ AIVEN_SERVICES_SCOPE: 'kafka' }, ({ toolNames }) => {
-      expect(toolNames).not.toContain(CLICKHOUSE_READ_TOOL);
-      expect(toolNames).not.toContain(CLICKHOUSE_WRITE_TOOL);
-      expect(toolNames).toContain(WRITE_TOOL);
-    });
-
-    policyAnswer = { status: 200, body: { organizations: [ORG_READ_ONLY] } };
-    await withStdio({}, ({ toolNames }) => {
-      expect(toolNames).toContain(CLICKHOUSE_READ_TOOL);
-      expect(toolNames).not.toContain(CLICKHOUSE_WRITE_TOOL);
-    });
-  });
+  // One server start per case: several starts in one test do not fit the default timeout on CI.
+  it.each([
+    {
+      name: 'by default',
+      organization: ORG_WRITABLE,
+      env: {},
+      listed: [CLICKHOUSE_READ_TOOL, CLICKHOUSE_WRITE_TOOL, WRITE_TOOL],
+      hidden: [],
+    },
+    {
+      name: 'with AIVEN_READ_ONLY',
+      organization: ORG_WRITABLE,
+      env: { AIVEN_READ_ONLY: 'true' },
+      listed: [CLICKHOUSE_READ_TOOL],
+      hidden: [CLICKHOUSE_WRITE_TOOL],
+    },
+    {
+      name: 'with AIVEN_READ_ONLY and the write tool allow-listed',
+      organization: ORG_WRITABLE,
+      env: { AIVEN_READ_ONLY: 'true', AIVEN_WRITE_ALLOWLIST: CLICKHOUSE_WRITE_TOOL },
+      listed: [CLICKHOUSE_WRITE_TOOL],
+      hidden: [WRITE_TOOL],
+    },
+    {
+      name: 'with the clickhouse scope',
+      organization: ORG_WRITABLE,
+      env: { AIVEN_SERVICES_SCOPE: 'clickhouse' },
+      listed: [CLICKHOUSE_READ_TOOL, CLICKHOUSE_WRITE_TOOL],
+      hidden: [WRITE_TOOL],
+    },
+    {
+      name: 'with the kafka scope',
+      organization: ORG_WRITABLE,
+      env: { AIVEN_SERVICES_SCOPE: 'kafka' },
+      listed: [WRITE_TOOL],
+      hidden: [CLICKHOUSE_READ_TOOL, CLICKHOUSE_WRITE_TOOL],
+    },
+    {
+      name: 'in a read-only organization',
+      organization: ORG_READ_ONLY,
+      env: {},
+      listed: [CLICKHOUSE_READ_TOOL],
+      hidden: [CLICKHOUSE_WRITE_TOOL],
+    },
+  ])(
+    'treats the ClickHouse tools like every other tool: $name',
+    async ({ organization, env, listed, hidden }) => {
+      policyAnswer = { status: 200, body: { organizations: [organization] } };
+      await withStdio(env, ({ toolNames }) => {
+        expect(toolNames).toEqual(expect.arrayContaining(listed));
+        for (const tool of hidden) expect(toolNames).not.toContain(tool);
+      });
+    }
+  );
 });
 
 describe('stdio: write guard on every call', () => {
