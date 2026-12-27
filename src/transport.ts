@@ -163,9 +163,9 @@ const ALLOWED_MCP_QUERY_PARAMS = new Set([
   'write_allowlist',
 ]);
 
-/** Some MCP clients percent-encode the "=" separator (`?read_only%3Dtrue`), so restore it first. */
+/** Some MCP clients percent-encode the "=" and "&" separators (`?read_only%3Dtrue`), so restore them first. */
 export function parseQueryString(raw: string | null): Record<string, unknown> {
-  return parse((raw ?? '').replace(/%3D/gi, '='));
+  return parse((raw ?? '').replace(/%3D/gi, '=').replace(/%26/gi, '&'));
 }
 
 export function parseMcpQueryParams(

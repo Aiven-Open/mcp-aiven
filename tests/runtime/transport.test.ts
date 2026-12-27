@@ -97,6 +97,7 @@ describe('parseQueryString', () => {
     ['read_only%3Dtrue', { read_only: 'true' }],
     ['services_scope%3dkafka', { services_scope: 'kafka' }],
     ['read_only=true&read_only%3Dfalse', { read_only: ['true', 'false'] }],
+    ['services_scope%3Dpg%26read_only%3Dtrue', { services_scope: 'pg', read_only: 'true' }],
     ['services_scope=pg%2Ckafka', { services_scope: 'pg,kafka' }],
   ])('parses %s', (raw, expected) => {
     expect({ ...parseQueryString(raw) }).toEqual(expected);
