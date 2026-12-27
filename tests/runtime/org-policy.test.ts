@@ -24,6 +24,12 @@ const DISABLED_READ_ONLY: OrgMcpPolicy = {
   mcp_enabled: false,
   mcp_read_only: true,
 };
+const NO_AGENT_ACCESS: OrgMcpPolicy = {
+  organization_id: 'org6',
+  mcp_agent_access: false,
+  mcp_enabled: true,
+  mcp_read_only: false,
+};
 const DISABLED: OrgMcpPolicy = {
   organization_id: 'org4',
   mcp_enabled: false,
@@ -85,6 +91,16 @@ describe('isReadOnlyByPolicy', () => {
     ['read-only org with MCP disabled plus a writable one', [DISABLED_READ_ONLY, WRITABLE], false],
     ['read-only org plus a read-only org with MCP disabled', [READ_ONLY, DISABLED_READ_ONLY], true],
     ['only MCP-disabled organizations', [DISABLED_READ_ONLY, DISABLED], false],
+    ['read-only org plus a writable one without agent access', [READ_ONLY, NO_AGENT_ACCESS], true],
+    ['only organizations without agent access', [NO_AGENT_ACCESS], false],
+    [
+      'agent access reported as true counts like before',
+      [
+        { ...READ_ONLY, mcp_agent_access: true },
+        { ...WRITABLE, mcp_agent_access: true },
+      ],
+      false,
+    ],
   ])('%s -> %s', (_name, policies, expected) => {
     expect(policy.isReadOnlyByPolicy(policies)).toBe(expected);
   });
@@ -146,6 +162,16 @@ describe('fetchMcpPolicyUncached', () => {
     expect(req?.url).toMatch(/\/v1\/mcp\/policy$/);
     expect(req?.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
     expect(req?.headers.get('X-MCP-Client-IP')).toBe('203.0.113.7');
+  });
+
+  it('keeps mcp_agent_access when the API reports it', async () => {
+    const client = clientWithFetch(() =>
+      Promise.resolve(jsonResponse(200, { organizations: [NO_AGENT_ACCESS] }))
+    );
+
+    expect(await policy.fetchMcpPolicyUncached(client, { token: TOKEN })).toEqual([
+      NO_AGENT_ACCESS,
+    ]);
   });
 
   it('returns undefined on 404 without logging', async () => {

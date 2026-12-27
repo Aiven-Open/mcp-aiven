@@ -10,6 +10,8 @@ import { toolErrorWithRequestId } from './types.js';
 
 export interface OrgMcpPolicy {
   organization_id: string;
+  /** False when MCP is not available to the organization at all. Older API versions omit it. */
+  mcp_agent_access?: boolean | undefined;
   mcp_enabled: boolean;
   mcp_read_only: boolean;
 }
@@ -28,6 +30,7 @@ const policyResponseSchema = z.object({
   organizations: z.array(
     z.object({
       organization_id: z.string(),
+      mcp_agent_access: z.boolean().optional(),
       mcp_enabled: z.boolean(),
       mcp_read_only: z.boolean(),
     })
@@ -113,9 +116,14 @@ export async function getMcpPolicyCached(
 
 // ---------- Deciding ----------
 
+/** The API refuses MCP requests to an organization that lacks agent access or disabled MCP. */
+function acceptsMcp(policy: OrgMcpPolicy): boolean {
+  return policy.mcp_enabled && policy.mcp_agent_access !== false;
+}
+
 export function isReadOnlyByPolicy(policies: OrgMcpPolicy[] | undefined): boolean {
-  const enabled = (policies ?? []).filter((p) => p.mcp_enabled);
-  return enabled.length > 0 && enabled.every((p) => p.mcp_read_only);
+  const usable = (policies ?? []).filter(acceptsMcp);
+  return usable.length > 0 && usable.every((p) => p.mcp_read_only);
 }
 
 export function hasMcpDisabledOrg(policies: OrgMcpPolicy[] | undefined): boolean {
