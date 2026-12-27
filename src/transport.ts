@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
+import { parse } from 'node:querystring';
 import express from 'express';
 import rateLimit, { type Options } from 'express-rate-limit';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -162,6 +163,11 @@ const ALLOWED_MCP_QUERY_PARAMS = new Set([
   'write_allowlist',
 ]);
 
+/** Some MCP clients percent-encode the "=" separator (`?read_only%3Dtrue`), so restore it first. */
+export function parseQueryString(raw: string | null): Record<string, unknown> {
+  return parse((raw ?? '').replace(/%3D/gi, '='));
+}
+
 export function parseMcpQueryParams(
   query: Record<string, unknown>,
   serverReadOnly: boolean
@@ -255,6 +261,7 @@ export function startHttpServer(
   }, 60_000).unref();
 
   const app = express();
+  app.set('query parser', parseQueryString);
   const openAiAppsChallengeToken = process.env['OPENAI_APPS_CHALLENGE_TOKEN'];
 
   if (openAiAppsChallengeToken) {
