@@ -1,0 +1,258 @@
+# Managed Agents tools: environments, agents, sessions, messages, integrations, schedules.
+# Connecting a new third-party MCP integration (Slack, GitHub, and similar) is Console-only,
+# because those flows ask the user to paste a token. If the integration is already connected
+# to the environment, attach its tools through MCP. Aiven connect is included: it mints a
+# scoped token and does not ask the user to paste one.
+# Schedule list, get, delete, enable, and disable are not public API endpoints.
+
+tools:
+  - name: aiven_managed_agents_environment_list
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/environment
+    category: managed-agents
+    readOnly: true
+    append_list_picker_hint: true
+    description: |
+      List managed-agent environments in a project. A project has at most one environment. Use the environment `name` with the other managed-agents tools.
+
+      If the list is empty, create an environment with `aiven_managed_agents_environment_create`. If an environment exists and `status` is not `running`, tell the user it is deploying (takes a few minutes) and ask them to tell you when to check the status. Do NOT poll `aiven_managed_agents_environment_get` in a loop. Agents can be created once `status` is `running`.
+
+  - name: aiven_managed_agents_environment_create
+    method: POST
+    path: /organization/{organization_id}/project/{project}/managed-agents/environment
+    category: managed-agents
+    destructive: true
+    description: |
+      Create a managed-agent environment for a project. This enables managed agents. A project has at most one environment. The environment uses the free tier and Google Gemini. No LLM API key is required.
+
+      Before creating an environment, tell the user: Aiven Agents is currently in limited availability. It is free to use and does not require a payment method. You are interacting with AI. Agents can make mistakes and take actions through connected tools, including scheduled actions. Don't enter secrets or data you aren't authorized to share. Wait for the user to confirm before creating the environment.
+
+      Include `project_vpc_id` only when the environment should run in a VPC. Take the VPC ID from `aiven_project_vpc_list`.
+
+      Creation is asynchronous. The response starts as `deploying`. After creation, tell the user the environment is deploying (takes a few minutes) and that agents can be created once `status` is `running`. Ask them to tell you when to check the status. Do NOT poll `aiven_managed_agents_environment_get` in a loop.
+
+  - name: aiven_managed_agents_environment_get
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/environment/{environment}
+    category: managed-agents
+    readOnly: true
+    description: |
+      Get a managed-agent environment's deployment status. Take `environment` from `aiven_managed_agents_environment_list` or from the create response.
+
+      If `status` is not `running`, report it to the user and stop. Do NOT poll or call this tool again in a loop. Let the user decide when to re-check. Agents can be created and messages sent once `status` is `running`.
+
+  - name: aiven_managed_agents_environment_model_list
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/environment/{environment}/model
+    category: managed-agents
+    readOnly: true
+    append_list_picker_hint: true
+    description: |
+      List the LLM models available in a managed-agent environment. Use a model's `handle` as `model` when creating or updating an agent.
+
+      Take `environment` from `aiven_managed_agents_environment_list`. The environment must be `running`. If it is still deploying, tell the user and ask them to tell you when to check the status. Do NOT poll.
+
+  - name: aiven_managed_agents_agent_list
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent
+    category: managed-agents
+    readOnly: true
+    append_list_picker_hint: true
+    response_filter:
+      key: agents
+      fields: [id, name, model, created_at]
+      search_fields: [name, model]
+    description: |
+      List agents in the project's managed-agent environment. Agents whose Aiven permissions exceed the caller's own project access are hidden.
+
+      This tool returns `agents`: an array with `id`, `name`, `model`, and `created_at`. Use an agent's `id` as `agent_id` with the other agent tools. For attached tools, call `aiven_managed_agents_agent_get`.
+
+  - name: aiven_managed_agents_agent_create
+    method: POST
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent
+    category: managed-agents
+    destructive: true
+    description: |
+      Create an agent in the project's managed-agent environment. The environment must already exist and be `running`. If it is missing or still deploying, tell the user and ask them to tell you when to check the status. Do NOT poll.
+
+      Always call `aiven_managed_agents_environment_model_list` before creating an agent, and set `model` to one of the returned `handle` values. Do not guess a model and do not ask the user to invent one. Optional `tool_ids` come from `tools[].id` on `aiven_managed_agents_environment_integration_list`.
+
+      If the user asks for something related to their Aiven services, such as Kafka consumer lag or PostgreSQL slow queries, connect Aiven after the agent exists with `aiven_managed_agents_agent_aiven_connect`. Use tier `read_only` and the matching tool group, for example `kafka` or `postgresql`. `read_only` cannot read Kafka topic data or PostgreSQL query data. If the use case needs that, or you think the agent needs `read_write` or `full_access`, ask the user before granting it.
+
+      When the user asks to connect Slack, GitHub, or another third-party integration, first call `aiven_managed_agents_environment_integration_list`. If that integration is already connected, show the user its tool list and ask which tools to connect. Pass only the chosen `tools[].id` values as `tool_ids`. Do not attach third-party tools until the user chooses. If it is not connected, tell the user to open Aiven Console, go to the project, then Agents. Do not ask the user to paste an integration token into chat.
+
+      After creating the agent, if a schedule makes sense, such as monitoring Kafka consumer lag, ask the user: Do you want the agent to run on a schedule, for example every day, every week, or every few minutes? Do not create a schedule until the user agrees and chooses how often. If a third-party integration such as Slack makes sense, ask the user whether they want to connect one. Do not attach third-party tools until the user chooses.
+
+  - name: aiven_managed_agents_agent_get
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}
+    category: managed-agents
+    readOnly: true
+    description: |
+      Get an agent's configuration, including model, system instructions, and attached tools. Returns 404 when the agent's Aiven permissions exceed the caller's own project access.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`.
+
+  - name: aiven_managed_agents_agent_update
+    method: PATCH
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}
+    category: managed-agents
+    destructive: true
+    description: |
+      Update an agent. Send only the fields to change: `name`, `model`, `system_instructions`, and/or `tool_ids`.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`. If changing `model`, always call `aiven_managed_agents_environment_model_list` first and set `model` to one of the returned `handle` values. Do not guess a model and do not ask the user to invent one. Take `tool_ids` from `tools[].id` on `aiven_managed_agents_environment_integration_list`. Passing `tool_ids` replaces the attached tool set.
+
+      When the user asks to connect Slack, GitHub, or another third-party integration, first call `aiven_managed_agents_environment_integration_list`. If that integration is already connected, show the user its tool list and ask which tools to connect. Attach only the tools the user chooses. Passing `tool_ids` replaces the attached tool set, so include tools that should stay attached. Do not attach third-party tools until the user chooses. If the integration is not connected, tell the user to open Aiven Console, go to the project, then Agents. Do not ask the user to paste an integration token into chat.
+
+  - name: aiven_managed_agents_session_list
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/session
+    category: managed-agents
+    readOnly: true
+    append_list_picker_hint: true
+    description: |
+      List an agent's conversation sessions. Use a session `id` as `session_id` when listing or sending messages.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`. Optional `limit` caps how many sessions are returned.
+
+  - name: aiven_managed_agents_session_create
+    method: POST
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/session
+    category: managed-agents
+    destructive: true
+    description: |
+      Create a conversation session for an agent. Use the returned session `id` as `session_id` when sending or listing messages.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`.
+
+  - name: aiven_managed_agents_message_list
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/session/{session_id}/message
+    category: managed-agents
+    readOnly: true
+    description: |
+      List messages in an agent session, including user, assistant, and tool messages.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list` and `session_id` from `aiven_managed_agents_session_list` or `aiven_managed_agents_session_create`.
+
+  - name: aiven_managed_agents_message_send
+    method: POST
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/session/{session_id}/message
+    category: managed-agents
+    destructive: true
+    defaults:
+      stream: false
+    timeout: 120000
+    manual_schema:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          description: ID of an organization
+        project:
+          type: string
+          description: Project name
+        agent_id:
+          type: string
+          description: Managed agent ID
+        session_id:
+          type: string
+          description: Conversation session ID
+        message:
+          type: string
+          description: User message text
+      required: [organization_id, project, agent_id, session_id, message]
+    manual_strict: true
+    description: |
+      Send a message to an agent in a session and wait for the agent's reply. The reply is returned as a JSON list of messages. Streaming is not available through this tool.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`. Create a session with `aiven_managed_agents_session_create` if you do not already have a `session_id`. Agent turns can take longer than other tools; wait for this call to finish.
+
+  - name: aiven_managed_agents_integration_catalog
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/integration/catalog
+    category: managed-agents
+    readOnly: true
+    append_list_picker_hint: true
+    response_filter:
+      key: integrations
+      fields: [name, label, description]
+    description: |
+      List MCP integrations that can be connected to a managed-agent environment, such as Slack or GitHub.
+
+      When the user asks to connect a third-party integration, first call `aiven_managed_agents_environment_integration_list`. If it is already connected, show the user its tool list and ask which tools to connect. Attach only the tools the user chooses. Do not attach third-party tools until the user chooses. If it is not connected, tell the user to open Aiven Console, go to the project, then Agents, and connect the integration there. Connecting a new third-party integration is not available through MCP. Do not ask the user to paste an integration token into chat.
+
+      After the user connects an integration in Console, use `aiven_managed_agents_environment_integration_list` to see connected integrations and tool IDs. To give an agent Aiven tools, use `aiven_managed_agents_agent_aiven_connect` instead.
+
+  - name: aiven_managed_agents_environment_integration_list
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/environment/{environment}/integration
+    category: managed-agents
+    readOnly: true
+    append_list_picker_hint: true
+    description: |
+      List MCP integrations already connected to a managed-agent environment. Each integration includes `tools` with `id` and `name`. Use `tools[].id` as `tool_ids` when creating or updating an agent.
+
+      Call this tool first when the user asks to connect Slack, GitHub, or another third-party integration. If the requested integration is already connected, show the user its tool list and ask which tools to connect. Attach only the tools the user chooses. Do not attach third-party tools until the user chooses. If it is not connected, tell the user to open Aiven Console, go to the project, then Agents. Connecting a new third-party integration is not available through MCP. Do not ask the user to paste an integration token into chat.
+
+      Take `environment` from `aiven_managed_agents_environment_list`. This tool does not return integration tokens.
+
+  - name: aiven_managed_agents_aiven_tier_list
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/integration/aiven/tier
+    category: managed-agents
+    readOnly: true
+    append_list_picker_hint: true
+    description: |
+      List the Aiven access tiers and tool groups offered when connecting Aiven to an agent. Use a grantable tier `name` as `tier`, and tool group `key` values as `tool_categories`, with `aiven_managed_agents_agent_aiven_connect`.
+
+  - name: aiven_managed_agents_agent_aiven_get
+    method: GET
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/integration/aiven
+    category: managed-agents
+    readOnly: true
+    description: |
+      Report whether Aiven is connected to an agent, and the current access tier and tool groups.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`. Optional `environment` asserts the project's environment name from `aiven_managed_agents_environment_list`.
+
+  - name: aiven_managed_agents_agent_aiven_connect
+    method: POST
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/integration/aiven
+    category: managed-agents
+    destructive: true
+    description: |
+      Connect Aiven tools to an agent at the chosen access tier, capped at the caller's own project access. Calling again with a different tier updates the grant. No token needs to be pasted.
+
+      If the agent needs to inspect or act on the user's Aiven services, such as Kafka consumer lag or PostgreSQL slow queries, connect Aiven with this tool. Default to tier `read_only` and the matching tool group, for example `kafka` or `postgresql`. `read_only` cannot read Kafka topic data or PostgreSQL query data. If the use case needs that, or you think the agent needs `read_write` or `full_access`, ask the user before granting it.
+
+      Required `environment` is the environment `name` from `aiven_managed_agents_environment_list`. Take `tier` and optional `tool_categories` from `aiven_managed_agents_aiven_tier_list`. Omit `tool_categories` or pass an empty list to attach every group.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`.
+
+  - name: aiven_managed_agents_schedule_create
+    method: POST
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/schedule
+    category: managed-agents
+    destructive: true
+    description: |
+      Create a schedule that sends a prompt to an agent on a cron expression. `cron_expr` is a 5-field cron expression. Optional `timezone` is an IANA timezone. Optional `enabled` defaults to active.
+
+      Do not create a schedule unless the user asked for one or agreed after you asked. If they have not chosen how often, ask first: Do you want the agent to run on a schedule, for example every day, every week, or every few minutes?
+
+      Keep the returned schedule `id`. Listing, getting, and deleting schedules is not available through MCP. To inspect or remove a schedule, tell the user to open Aiven Console, go to the project, then Agents. `aiven_managed_agents_schedule_update` can change a schedule when you already have its `id`.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`.
+
+  - name: aiven_managed_agents_schedule_update
+    method: PATCH
+    path: /organization/{organization_id}/project/{project}/managed-agents/agent/{agent_id}/schedule/{schedule_id}
+    category: managed-agents
+    destructive: true
+    description: |
+      Update a schedule. Send only the fields to change: `name`, `cron_expr`, `prompt`, `timezone`, and/or `enabled`. Set `enabled` to false to disable the schedule, or true to enable it.
+
+      `schedule_id` must already be known, for example from `aiven_managed_agents_schedule_create`. Listing, getting, and deleting schedules is not available through MCP. To inspect or remove a schedule, tell the user to open Aiven Console, go to the project, then Agents.
+
+      Take `agent_id` from `aiven_managed_agents_agent_list`.
