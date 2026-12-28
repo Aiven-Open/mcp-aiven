@@ -86,11 +86,14 @@ Enable read-only mode by adding `?read_only=true` to the URL. All write operatio
 }
 ```
 
+Write tools are also unavailable, regardless of `write_allowlist`, when an admin has turned on
+"Restrict MCP connections to read-only operations" for every Aiven organization you use with MCP.
+
 #### Scoped Tools (Remote)
 
 Reduce the tool surface exposed to your AI agent by adding `?services_scope=` to the URL. Useful when you only work with a subset of Aiven services and want to keep the agent's context focused. Combine values with commas. `core` (project/service discovery) is always included implicitly.
 
-Valid scopes: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`. Use `all` to explicitly load every tool (same as omitting the param). `all` cannot be combined with other scopes. `opensearch` follows the same rules as `kafka` or `pg` (core plus OpenSearch-category tools); there are no OpenSearch-specific tools yet, so it currently exposes core only.
+Valid scopes: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`, `clickhouse`. Use `all` to explicitly load every tool (same as omitting the param). `all` cannot be combined with other scopes. `opensearch` follows the same rules as `kafka` or `pg` (core plus OpenSearch-category tools); there are no OpenSearch-specific tools yet, so it currently exposes core only.
 
 ```json
 {
@@ -143,7 +146,7 @@ The path segment combines with the query parameters above, for example `https://
 
 ### Option 2: stdio (local)
 
-Run the server locally as a child process of your MCP client. Requires Node.js 18+.
+Run the server locally as a child process of your MCP client. Requires Node.js 22+.
 
 You must provide your Aiven API token via the `AIVEN_TOKEN` environment variable. [Create a token here](https://console.aiven.io/profile/tokens).
 
@@ -196,7 +199,7 @@ MCP_HOST=http://localhost:3000 node dist/index.js
 |---|---|---|---|
 | `AIVEN_TOKEN` | stdio only | -- | Aiven API token ([create one here](https://console.aiven.io/profile/tokens)) |
 | `AIVEN_READ_ONLY` | No | `false` | Set to `true` to expose only read-only tools |
-| `AIVEN_SERVICES_SCOPE` | No | -- | Comma-separated scopes to expose (e.g. `kafka`, `pg,kafka`, or `all`). Valid: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`. `core` is included implicitly for scoped service types. `opensearch` has no dedicated tools yet (core only until OpenSearch tools are added). Omitting the var or setting `all` loads every tool. |
+| `AIVEN_SERVICES_SCOPE` | No | -- | Comma-separated scopes to expose (e.g. `kafka`, `pg,kafka`, or `all`). Valid: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`, `clickhouse`. `core` is included implicitly for scoped service types. `opensearch` has no dedicated tools yet (core only until OpenSearch tools are added). Omitting the var or setting `all` loads every tool. |
 | `AIVEN_ALLOW_SECRETS` | No | `false` | Set to `true` to expose the `aiven_service_connection_info` tool, which returns live credentials (passwords, connection URIs, certs) into the conversation. Disabled while `AIVEN_READ_ONLY=true`. |
 | `AIVEN_WRITE_ALLOWLIST` | No | -- | Comma-separated tool names to re-enable while `AIVEN_READ_ONLY=true` (e.g. `aiven_kafka_topic_create`). Ignored when read-only mode is not enabled. |
 | `MCP_HOST` | No | `https://mcp.aiven.live` | Override the OAuth protected resource host |
@@ -283,6 +286,13 @@ While rejections continue, the server logs a misconfig warning at most once ever
 | `aiven_pg_read` | Run a read-only SQL query |
 | `aiven_pg_write` | Run a write SQL statement (INSERT, UPDATE, DELETE, CREATE TABLE, CREATE EXTENSION, etc.) |
 | `aiven_pg_optimize_query` | AI-powered query optimization (EverSQL) |
+
+### ClickHouse
+
+| Tool | Description |
+|---|---|
+| `aiven_clickhouse_read` | Run a read-only SQL query |
+| `aiven_clickhouse_write` | Run a write SQL statement (INSERT, ALTER TABLE, DELETE, UPDATE, CREATE TABLE, etc.) |
 
 ### Applications
 

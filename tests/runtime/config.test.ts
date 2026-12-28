@@ -284,6 +284,12 @@ describe('parseScopes', () => {
     });
   });
 
+  it('parses the clickhouse scope and includes core', () => {
+    expect(parseScopes('clickhouse')).toEqual({
+      categories: new Set([ServiceCategory.Core, ServiceCategory.ClickHouse]),
+    });
+  });
+
   it('rejects "all" combined with other scopes', () => {
     const r = parseScopes('all,kafka');
     expect(r).toMatchObject({ error: expect.stringContaining(`'all' cannot be combined`) });

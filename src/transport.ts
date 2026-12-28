@@ -12,6 +12,8 @@ import type { Request, Response, NextFunction } from 'express';
 import { HOST, parseScopes, parseWriteAllowlist, isMaintenanceMode, isExtraProtectionEnabled, loadEdgeAuthSecret } from './config.js';
 import type { HttpMcpRateLimitConfig } from './config.js';
 import type { McpServerFactory, McpRequestOptions } from './types.js';
+import type { AivenClient } from './client.js';
+import { getMcpPolicyCached, isReadOnlyByPolicy } from './org-policy.js';
 import { resolveAuthorizationServer, buildResourceUrl } from './marketplace.js';
 import { captureException } from './instrumentation/index.js';
 import { createEdgeAuthMiddleware, hasValidEdgeAuth } from './edge-auth.js';
@@ -40,6 +42,7 @@ export interface HttpServerConfig {
   readOnly: boolean;
   extraProtection: boolean;
   edgeAuthSecret: string | undefined;
+  client: AivenClient;
 }
 
 const RATE_LIMIT_PROPERTY = 'rateLimit' as const;
@@ -350,7 +353,14 @@ export function startHttpServer(
         return;
       }
 
-      const serverOptions = { ...parsed.options, ...(clientIp !== undefined ? { clientIp } : {}) };
+      const orgReadOnly = isReadOnlyByPolicy(
+        await getMcpPolicyCached(config.client, { token, clientIp })
+      );
+      const serverOptions = {
+        ...parsed.options,
+        orgReadOnly,
+        ...(clientIp !== undefined ? { clientIp } : {}),
+      };
 
       if (sessions.size < MAX_SESSIONS && declaresElicitation(req.body)) {
         const transport = new StreamableHTTPServerTransport({
