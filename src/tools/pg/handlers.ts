@@ -14,6 +14,7 @@ import { errorMessage } from '../../errors.js';
 import { redactSensitiveData } from '../../security.js';
 import { wrapUntrustedResponse } from '../../untrusted.js';
 import { executePgQuery } from './query.js';
+import { validateWriteQuery } from './validation.js';
 import { optimizeQueryInput, pgQueryInput, pgExecuteQueryInput } from './schemas.js';
 import {
   OPTIMIZE_QUERY_DESCRIPTION,
@@ -54,7 +55,10 @@ export function createPgCustomTools(client: AivenClient): ToolDefinition[] {
             opts
           );
 
-          return toolSuccess(wrapUntrustedResponse(redactSensitiveData(data)), PgToolName.OptimizeQuery);
+          return toolSuccess(
+            wrapUntrustedResponse(redactSensitiveData(data)),
+            PgToolName.OptimizeQuery
+          );
         } catch (err) {
           return toolError(errorMessage(err));
         }
@@ -106,6 +110,19 @@ export function createPgCustomTools(client: AivenClient): ToolDefinition[] {
         const { project, service_name, query, database, schema, limit, offset } = params as z.infer<
           typeof pgExecuteQueryInput
         >;
+
+        // a refused statement is refused below, without asking first
+        if (context?.confirm && (await validateWriteQuery(query)).valid) {
+          const confirmed = await context
+            .confirm(
+              `Run this on ${project}/${service_name}, database ${database ?? 'defaultdb'}?\n${query}`
+            )
+            .catch(() => false);
+          if (!confirmed)
+            return toolSuccess(
+              'The statement was not run: the user did not confirm. Do not retry.'
+            );
+        }
 
         return executePgQuery(client, {
           project,

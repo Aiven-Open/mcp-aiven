@@ -155,7 +155,9 @@ describe('aiven_pg_read', () => {
 });
 
 describe('validateReadQuery', () => {
-  let validateReadQuery: (query: string) => Promise<{ valid: boolean; error?: string; stmtType?: string }>;
+  let validateReadQuery: (
+    query: string
+  ) => Promise<{ valid: boolean; error?: string; stmtType?: string }>;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -176,7 +178,9 @@ describe('validateReadQuery', () => {
 });
 
 describe('validateWriteQuery', () => {
-  let validateWriteQuery: (query: string) => Promise<{ valid: boolean; error?: string; stmtType?: string }>;
+  let validateWriteQuery: (
+    query: string
+  ) => Promise<{ valid: boolean; error?: string; stmtType?: string }>;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -252,5 +256,45 @@ describe('aiven_pg_write', () => {
 
     expect(result.isError).toBe(true);
     expect(client.post).not.toHaveBeenCalled();
+  });
+
+  describe('confirmation', () => {
+    const params = { project: 'proj', service_name: 'svc', ...DEFAULT_PG_PARAMS };
+
+    it('shows the statement and runs it when the user accepts', async () => {
+      const client = createMockClient({
+        postResponse: { results: [], row_count: 1, command: 'DELETE' },
+      });
+      const tool = getTool(createPgCustomTools(client), 'aiven_pg_write');
+      const confirm = vi.fn().mockResolvedValue(true);
+
+      await tool.handler({ ...params, query: 'DELETE FROM tasks' }, { confirm });
+
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM tasks'));
+      expect(client.post).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['declines', (): Promise<boolean> => Promise.resolve(false)],
+      ['does not answer', (): Promise<boolean> => Promise.reject(new Error('Request timed out'))],
+    ])('does not run the statement when the user %s', async (_, confirm) => {
+      const client = createMockClient({});
+      const tool = getTool(createPgCustomTools(client), 'aiven_pg_write');
+
+      const result = await tool.handler({ ...params, query: 'DELETE FROM tasks' }, { confirm });
+
+      expect(client.post).not.toHaveBeenCalled();
+      expect(firstTextContent(result.content)).toContain('was not run');
+    });
+
+    it('does not ask about a statement it would refuse anyway', async () => {
+      const tool = getTool(createPgCustomTools(createMockClient({})), 'aiven_pg_write');
+      const confirm = vi.fn().mockResolvedValue(true);
+
+      const result = await tool.handler({ ...params, query: 'DROP TABLE users' }, { confirm });
+
+      expect(result.isError).toBe(true);
+      expect(confirm).not.toHaveBeenCalled();
+    });
   });
 });
