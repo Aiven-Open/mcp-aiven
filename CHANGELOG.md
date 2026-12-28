@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.24.0...v1.24.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **transport:** Accept percent-encoded '=' in MCP query string [EVERSQL-2102] ([#228](https://github.com/Aiven-Open/mcp-aiven/issues/228)) ([bef72d2](https://github.com/Aiven-Open/mcp-aiven/commit/bef72d239c99c48cb8d974da6f69f53720ea0cba))
+
 ## [1.24.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.23.1...v1.24.0) (2026-12-22)
 
 
