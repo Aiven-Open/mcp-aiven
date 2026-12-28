@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import type { Request } from 'express';
-import { parseMcpQueryParams, bearerRateLimitKey, inboundMcpClientIpFromRequest } from '../../src/transport.js';
+import { parseQueryString, parseMcpQueryParams, bearerRateLimitKey, inboundMcpClientIpFromRequest } from '../../src/transport.js';
 import { ServiceCategory } from '../../src/types.js';
 
 function makeReq(opts: {
@@ -87,6 +87,22 @@ describe('inboundMcpClientIpFromRequest', () => {
 });
 
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
+
+describe('parseQueryString', () => {
+  it('handles a URL with no query string', () => {
+    expect({ ...parseQueryString(null) }).toEqual({});
+  });
+
+  it.each([
+    ['read_only%3Dtrue', { read_only: 'true' }],
+    ['services_scope%3dkafka', { services_scope: 'kafka' }],
+    ['read_only=true&read_only%3Dfalse', { read_only: ['true', 'false'] }],
+    ['services_scope%3Dpg%26read_only%3Dtrue', { services_scope: 'pg', read_only: 'true' }],
+    ['services_scope=pg%2Ckafka', { services_scope: 'pg,kafka' }],
+  ])('parses %s', (raw, expected) => {
+    expect({ ...parseQueryString(raw) }).toEqual(expected);
+  });
+});
 
 describe('parseMcpQueryParams', () => {
   describe('valid inputs', () => {
