@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.24.1...v1.25.0) (2026-12-28)
+
+
+### Features
+
+* add managed agents tools ([#227](https://github.com/Aiven-Open/mcp-aiven/issues/227)) ([f773d7d](https://github.com/Aiven-Open/mcp-aiven/commit/f773d7d2df203ef69fd5579e6ad5d2c5b25f1bd8))
+
 ## [1.24.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.24.0...v1.24.1) (2026-12-28)
 
 
