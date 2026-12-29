@@ -249,10 +249,10 @@ describe('aiven_clickhouse_read', () => {
 
   const endpointCases: [string, unknown, 'stdio' | 'http', RegExp][] = [
     [
-      'not_clickhouse',
+      'wrong_service_type',
       { ...RUNNING_SERVICE, service_type: 'pg' },
       'stdio',
-      /not a ClickHouse service/,
+      /not an Aiven for ClickHouse service/,
     ],
     ['not_running', { ...RUNNING_SERVICE, state: 'POWEROFF' }, 'stdio', /not running/],
     [

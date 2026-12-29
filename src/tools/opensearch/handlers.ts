@@ -1,10 +1,14 @@
 import type { AivenClient } from '../../client.js';
-import type { ToolDefinition } from '../../types.js';
+import type { AivenConfig, ToolDefinition } from '../../types.js';
+import { createOpenSearchReadTool } from './read-handler.js';
+import { createOpenSearchWriteTool } from './write-handler.js';
 
-/**
- * Custom OpenSearch tools (non-YAML handlers). Register here when adding
- * OpenSearch-specific MCP tools alongside or instead of manifest entries.
- */
-export function createOpenSearchCustomTools(_client: AivenClient): ToolDefinition[] {
-  return [];
+export function createOpenSearchCustomTools(
+  client: AivenClient,
+  transport: AivenConfig['transport']
+): ToolDefinition[] {
+  return [
+    createOpenSearchReadTool(client, transport),
+    createOpenSearchWriteTool(client, transport),
+  ];
 }

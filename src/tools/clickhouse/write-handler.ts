@@ -9,23 +9,21 @@ import {
   WRITE_DML_ANNOTATIONS,
   toolError,
 } from '../../types.js';
-import { errorMessage } from '../../errors.js';
-import { OrgMcpDecision, orgMcpDecision, type McpPolicyResult } from '../../org-policy.js';
+import { refuseWriteUnlessAllowed } from '../../shared/direct-service/org-access.js';
+import {
+  callTag,
+  fail,
+  lookUpTarget,
+  recordOutcome,
+  success,
+  type ServiceCall,
+  type ToolRun,
+} from '../../shared/direct-service/service-call.js';
 import { checkWriteStatement } from './validation.js';
 import { ClickHouseError, ExceptionCode } from './client.js';
 import { clickHouseWriteInput, type ClickHouseWriteInput } from './schemas.js';
 import { CLICKHOUSE_WRITE_DESCRIPTION } from './descriptions.js';
-import {
-  MCP_DISABLED_MESSAGE,
-  buildLogComment,
-  fail,
-  fetchOrganizationId,
-  lookUpTarget,
-  recordOutcome,
-  success,
-  tryQuery,
-  type ToolRun,
-} from './shared.js';
+import { CLICKHOUSE_ENGINE, tryQuery } from './shared.js';
 
 // The client deadline is above the server limit so the server stops the statement first.
 // A statement can lift the server limit with its own SETTINGS; the deadline still ends the call.
@@ -46,35 +44,31 @@ export function createClickHouseWriteTool(
       inputSchema: clickHouseWriteInput,
       annotations: WRITE_DML_ANNOTATIONS,
     },
-    handler: async (params, context?: HandlerContext): Promise<ToolResult> =>
-      recordOutcome(ClickHouseToolName.Write, transport, context, () =>
-        runWrite(client, transport, params as ClickHouseWriteInput, context)
-      ),
+    handler: async (params, context?: HandlerContext): Promise<ToolResult> => {
+      const call: ServiceCall = {
+        client,
+        engine: CLICKHOUSE_ENGINE,
+        transport,
+        toolName: ClickHouseToolName.Write,
+        context,
+      };
+      return recordOutcome(call, () => runWrite(call, params as ClickHouseWriteInput));
+    },
   };
 }
 
-async function runWrite(
-  client: AivenClient,
-  transport: AivenConfig['transport'],
-  params: ClickHouseWriteInput,
-  context: HandlerContext | undefined
-): Promise<ToolRun> {
-  const requestId = context?.requestId;
+async function runWrite(call: ServiceCall, params: ClickHouseWriteInput): Promise<ToolRun> {
+  const requestId = call.context?.requestId;
 
   const statement = checkWriteStatement(params.query);
   if (!statement.ok) {
     return { outcome: ToolOutcome.BlockedStatement, result: toolError(statement.reason) };
   }
 
-  const refusal = await refuseUnlessOrgAllowsWrites(
-    client,
-    params.project,
-    context?.orgPolicy,
-    context
-  );
+  const refusal = await refuseWriteUnlessAllowed(call, params.project);
   if (refusal) return refusal;
 
-  const lookup = await lookUpTarget(client, transport, ClickHouseToolName.Write, params, context);
+  const lookup = await lookUpTarget(call, params);
   if (!lookup.ok) return lookup;
 
   const queryId = randomUUID();
@@ -84,7 +78,7 @@ async function runWrite(
     settings: buildWriteSettings({
       queryId,
       database: params.database,
-      logComment: buildLogComment(ClickHouseToolName.Write, requestId),
+      logComment: callTag(call),
     }),
     timeoutMs: REQUEST_TIMEOUT_MS,
     maxResponseBytes: MAX_RESPONSE_BYTES,
@@ -113,31 +107,6 @@ export function buildWriteSettings(options: {
     log_comment: options.logComment,
     ...(options.database === undefined ? {} : { database: options.database }),
   };
-}
-
-/**
- * The Aiven API cannot apply the organization's read-only setting to a direct database
- * connection, so the tool checks it for the project's organization, from the policy the write
- * guard read for this call (see guardWriteTool). Without one the decision is Unknown: refused.
- */
-async function refuseUnlessOrgAllowsWrites(
-  client: AivenClient,
-  project: string,
-  orgPolicy: McpPolicyResult | undefined,
-  context: HandlerContext | undefined
-): Promise<ToolRun | undefined> {
-  const requestId = context?.requestId;
-  let organizationId: string;
-  try {
-    organizationId = await fetchOrganizationId(client, ClickHouseToolName.Write, project, context);
-  } catch (err) {
-    return fail(ToolOutcome.ApiError, errorMessage(err), requestId);
-  }
-
-  const decision = orgMcpDecision(orgPolicy?.policies, organizationId);
-  if (decision === OrgMcpDecision.Allowed) return undefined;
-  const { outcome, message } = POLICY_REFUSAL[decision];
-  return fail(outcome, message, requestId);
 }
 
 type WriteErrorClass =
@@ -191,26 +160,7 @@ function checkBeforeRepeating(queryId: string): string {
   );
 }
 
-// ---------- Refusal and error texts ----------
-
-const POLICY_REFUSAL = {
-  [OrgMcpDecision.ReadOnly]: {
-    outcome: ToolOutcome.PolicyReadOnly,
-    message:
-      'An organization admin restricted MCP connections to read-only, so the write was not sent.',
-  },
-  [OrgMcpDecision.McpDisabled]: {
-    outcome: ToolOutcome.PolicyMcpDisabled,
-    message: `${MCP_DISABLED_MESSAGE}, so the write was not sent.`,
-  },
-  [OrgMcpDecision.Unknown]: {
-    outcome: ToolOutcome.PolicyUnknown,
-    message: "The organization's MCP policy could not be confirmed, so the write was not sent.",
-  },
-} satisfies Record<
-  Exclude<OrgMcpDecision, OrgMcpDecision.Allowed>,
-  { outcome: ToolOutcome; message: string }
->;
+// ---------- Error texts ----------
 
 type WriteErrorText = (err: ClickHouseError, queryId: string) => string;
 

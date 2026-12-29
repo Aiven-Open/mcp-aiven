@@ -90,7 +90,7 @@ function loadAllTools(client: AivenClient, transport: AivenConfig['transport']):
     ...createPgCustomTools(client),
     ...createClickHouseCustomTools(client, transport),
     ...createApplicationTools(client),
-    ...createOpenSearchCustomTools(client),
+    ...createOpenSearchCustomTools(client, transport),
     ...createDocsTools(),
     ...createServiceSearchTool(client),
     ...createFeedbackTool(client),

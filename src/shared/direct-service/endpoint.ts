@@ -1,7 +1,19 @@
 import { EndpointFailure, type AivenConfig } from '../../types.js';
-import type { ClickHouseTarget } from './client.js';
 
-export interface ClickHouseService {
+export interface DirectServiceEngine {
+  serviceType: string;
+  displayName: string;
+  httpsComponent: string;
+}
+
+export interface ServiceTarget {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+}
+
+export interface DirectService {
   service_type: string;
   state: string;
   project_vpc_id?: string | null;
@@ -18,25 +30,26 @@ interface ServiceComponent {
 }
 
 type EndpointResolution =
-  | { ok: true; target: ClickHouseTarget }
+  | { ok: true; target: ServiceTarget }
   | { ok: false; outcome: EndpointFailure; message: string };
 
-const PRIVATE_NETWORK_MESSAGE =
-  'This ClickHouse service is only reachable on a private network (it is in a VPC without public access). ' +
+const privateNetworkMessage = (engine: DirectServiceEngine): string =>
+  `This ${engine.displayName} service is only reachable on a private network (it is in a VPC without public access). ` +
   'The hosted Aiven MCP server cannot reach it yet. ' +
   'Running the MCP server locally, on a machine inside that network, works.';
 
 // The API returns a placeholder instead of the password when the caller may not read it.
 const REDACTED_PASSWORD = /^\[?redacted\]?$/i;
 
-export function resolveClickHouseEndpoint(
-  service: ClickHouseService,
+export function resolveServiceEndpoint(
+  service: DirectService,
+  engine: DirectServiceEngine,
   transport: AivenConfig['transport']
 ): EndpointResolution {
-  if (service.service_type !== 'clickhouse') {
+  if (service.service_type !== engine.serviceType) {
     return unresolved(
-      EndpointFailure.NotClickHouse,
-      `This is not a ClickHouse service (service type: ${service.service_type}).`
+      EndpointFailure.WrongServiceType,
+      `This is not an Aiven for ${engine.displayName} service (service type: ${service.service_type}).`
     );
   }
   if (service.state !== 'RUNNING') {
@@ -46,16 +59,16 @@ export function resolveClickHouseEndpoint(
     );
   }
 
-  const publicComponent = primaryHttpsComponent(service, 'public');
+  const publicComponent = primaryHttpsComponent(service, engine, 'public');
   // From stdio the user may be inside the VPC, so the dynamic (private) address is worth a try.
   if (!publicComponent && transport === 'http' && service.project_vpc_id) {
-    return unresolved(EndpointFailure.PrivateNetwork, PRIVATE_NETWORK_MESSAGE);
+    return unresolved(EndpointFailure.PrivateNetwork, privateNetworkMessage(engine));
   }
-  const component = publicComponent ?? primaryHttpsComponent(service, 'dynamic');
+  const component = publicComponent ?? primaryHttpsComponent(service, engine, 'dynamic');
   if (!component?.host || !isValidPort(component.port)) {
     return unresolved(
       EndpointFailure.NoEndpoint,
-      'The service has no usable ClickHouse HTTPS endpoint.'
+      `The service has no usable ${engine.displayName} HTTPS endpoint.`
     );
   }
 
@@ -71,20 +84,21 @@ export function resolveClickHouseEndpoint(
 }
 
 function readableCredentials(
-  service: ClickHouseService
-): Pick<ClickHouseTarget, 'user' | 'password'> | undefined {
+  service: DirectService
+): Pick<ServiceTarget, 'user' | 'password'> | undefined {
   const { user, password } = service.service_uri_params ?? {};
   if (!user || !password || REDACTED_PASSWORD.test(password)) return undefined;
   return { user, password };
 }
 
 function primaryHttpsComponent(
-  service: ClickHouseService,
+  service: DirectService,
+  engine: DirectServiceEngine,
   route: 'public' | 'dynamic'
 ): ServiceComponent | undefined {
   return service.components?.find(
     (component) =>
-      component.component === 'clickhouse_https' &&
+      component.component === engine.httpsComponent &&
       component.usage === 'primary' &&
       component.route === route
   );

@@ -8,28 +8,21 @@ import {
   ToolOutcome,
   toolError,
 } from '../../types.js';
+import { refuseReadIfMcpDisabled } from '../../shared/direct-service/org-access.js';
 import {
-  OrgMcpDecision,
-  getMcpPolicyCached,
-  hasMcpDisabledOrg,
-  orgMcpDecision,
-} from '../../org-policy.js';
+  callTag,
+  fail,
+  lookUpTarget,
+  recordOutcome,
+  success,
+  type ServiceCall,
+  type ToolRun,
+} from '../../shared/direct-service/service-call.js';
 import { checkReadStatement } from './validation.js';
 import { ClickHouseError, type ClickHouseResult } from './client.js';
 import { clickHouseReadInput, type ClickHouseReadInput } from './schemas.js';
 import { CLICKHOUSE_READ_DESCRIPTION } from './descriptions.js';
-import {
-  MCP_DISABLED_MESSAGE,
-  buildLogComment,
-  fail,
-  fetchOrganizationId,
-  lookUpTarget,
-  policyAuth,
-  recordOutcome,
-  success,
-  tryQuery,
-  type ToolRun,
-} from './shared.js';
+import { CLICKHOUSE_ENGINE, tryQuery } from './shared.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 // Below REQUEST_TIMEOUT_MS so the server stops the query and reports it before the client gives up.
@@ -59,30 +52,31 @@ export function createClickHouseReadTool(
       inputSchema: clickHouseReadInput,
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    handler: async (params, context?: HandlerContext): Promise<ToolResult> =>
-      recordOutcome(ClickHouseToolName.Read, transport, context, () =>
-        runRead(client, transport, params as ClickHouseReadInput, context)
-      ),
+    handler: async (params, context?: HandlerContext): Promise<ToolResult> => {
+      const call: ServiceCall = {
+        client,
+        engine: CLICKHOUSE_ENGINE,
+        transport,
+        toolName: ClickHouseToolName.Read,
+        context,
+      };
+      return recordOutcome(call, () => runRead(call, params as ClickHouseReadInput));
+    },
   };
 }
 
-async function runRead(
-  client: AivenClient,
-  transport: AivenConfig['transport'],
-  params: ClickHouseReadInput,
-  context: HandlerContext | undefined
-): Promise<ToolRun> {
-  const requestId = context?.requestId;
+async function runRead(call: ServiceCall, params: ClickHouseReadInput): Promise<ToolRun> {
+  const requestId = call.context?.requestId;
 
   const statement = checkReadStatement(params.query);
   if (!statement.ok) {
     return { outcome: ToolOutcome.BlockedStatement, result: toolError(statement.reason) };
   }
 
-  const refusal = await refuseIfMcpDisabled(client, params.project, context);
+  const refusal = await refuseReadIfMcpDisabled(call, params.project);
   if (refusal) return refusal;
 
-  const lookup = await lookUpTarget(client, transport, ClickHouseToolName.Read, params, context);
+  const lookup = await lookUpTarget(call, params);
   if (!lookup.ok) return lookup;
 
   const queryResult = await tryQuery({
@@ -92,7 +86,7 @@ async function runRead(
       limit: params.limit,
       offset: params.offset,
       database: params.database,
-      logComment: buildLogComment(ClickHouseToolName.Read, requestId),
+      logComment: callTag(call),
     }),
     timeoutMs: REQUEST_TIMEOUT_MS,
     maxResponseBytes: MAX_RESPONSE_BYTES,
@@ -121,32 +115,6 @@ export function buildReadSettings(options: {
     log_comment: options.logComment,
     ...(options.database === undefined ? {} : { database: options.database }),
   };
-}
-
-/**
- * Refuses only when the policy is known and disables MCP for the project's organization; an
- * unknown policy or an unreadable project lets the read through.
- */
-async function refuseIfMcpDisabled(
-  client: AivenClient,
-  project: string,
-  context: HandlerContext | undefined
-): Promise<ToolRun | undefined> {
-  const policies = await getMcpPolicyCached(client, policyAuth(context));
-  if (!hasMcpDisabledOrg(policies)) return undefined;
-
-  let organizationId: string;
-  try {
-    organizationId = await fetchOrganizationId(client, ClickHouseToolName.Read, project, context);
-  } catch {
-    return undefined;
-  }
-  if (orgMcpDecision(policies, organizationId) !== OrgMcpDecision.McpDisabled) return undefined;
-  return fail(
-    ToolOutcome.PolicyMcpDisabled,
-    `${MCP_DISABLED_MESSAGE}, so the query was not run.`,
-    context?.requestId
-  );
 }
 
 function toPage(

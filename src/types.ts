@@ -249,14 +249,9 @@ export interface ExecutePgQueryOptions {
   toolReasoning?: string | null | undefined;
 }
 
-// ---------- ClickHouse ----------
+// ---------- Direct service connections ----------
 
-export enum ClickHouseToolName {
-  Read = 'aiven_clickhouse_read',
-  Write = 'aiven_clickhouse_write',
-}
-
-/** How a ClickHouse tool call ended before or after reaching the database; logged as outcome=<value>. */
+/** How a call to a directly connected service ended, apart from the engine's own outcomes; logged as outcome=<value>. */
 export enum ToolOutcome {
   Success = 'success',
   BlockedStatement = 'blocked_statement',
@@ -268,11 +263,18 @@ export enum ToolOutcome {
 }
 
 export enum EndpointFailure {
-  NotClickHouse = 'not_clickhouse',
+  WrongServiceType = 'wrong_service_type',
   NotRunning = 'not_running',
   NoEndpoint = 'no_endpoint',
   NoCredentials = 'no_credentials',
   PrivateNetwork = 'private_network',
+}
+
+// ---------- ClickHouse ----------
+
+export enum ClickHouseToolName {
+  Read = 'aiven_clickhouse_read',
+  Write = 'aiven_clickhouse_write',
 }
 
 export enum ClickHouseOutcome {
@@ -284,6 +286,24 @@ export enum ClickHouseOutcome {
   FormatNotAllowed = 'format_not_allowed',
   SqlError = 'sql_error',
   QueryFailed = 'query_failed',
+  ServerError = 'server_error',
+  ConnectFailed = 'connect_failed',
+  TlsFailed = 'tls_failed',
+}
+
+// ---------- OpenSearch ----------
+
+export enum OpenSearchToolName {
+  Read = 'aiven_opensearch_read',
+  Write = 'aiven_opensearch_write',
+}
+
+export enum OpenSearchOutcome {
+  Timeout = 'timeout',
+  TooLarge = 'too_large',
+  AuthFailed = 'auth_failed',
+  AccessDenied = 'access_denied',
+  RequestRejected = 'request_rejected',
   ServerError = 'server_error',
   ConnectFailed = 'connect_failed',
   TlsFailed = 'tls_failed',
