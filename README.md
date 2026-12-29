@@ -93,7 +93,7 @@ Write tools are also unavailable, regardless of `write_allowlist`, when an admin
 
 Reduce the tool surface exposed to your AI agent by adding `?services_scope=` to the URL. Useful when you only work with a subset of Aiven services and want to keep the agent's context focused. Combine values with commas. `core` (project/service discovery) is always included implicitly.
 
-Valid scopes: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`, `clickhouse`. Use `all` to explicitly load every tool (same as omitting the param). `all` cannot be combined with other scopes. `opensearch` follows the same rules as `kafka` or `pg` (core plus OpenSearch-category tools); there are no OpenSearch-specific tools yet, so it currently exposes core only.
+Valid scopes: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`, `clickhouse`. Use `all` to explicitly load every tool (same as omitting the param). `all` cannot be combined with other scopes.
 
 ```json
 {
@@ -199,7 +199,7 @@ MCP_HOST=http://localhost:3000 node dist/index.js
 |---|---|---|---|
 | `AIVEN_TOKEN` | stdio only | -- | Aiven API token ([create one here](https://console.aiven.io/profile/tokens)) |
 | `AIVEN_READ_ONLY` | No | `false` | Set to `true` to expose only read-only tools |
-| `AIVEN_SERVICES_SCOPE` | No | -- | Comma-separated scopes to expose (e.g. `kafka`, `pg,kafka`, or `all`). Valid: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`, `clickhouse`. `core` is included implicitly for scoped service types. `opensearch` has no dedicated tools yet (core only until OpenSearch tools are added). Omitting the var or setting `all` loads every tool. |
+| `AIVEN_SERVICES_SCOPE` | No | -- | Comma-separated scopes to expose (e.g. `kafka`, `pg,kafka`, or `all`). Valid: `all`, `core`, `pg`, `kafka`, `application`, `integrations`, `opensearch`, `context`, `clickhouse`. `core` is included implicitly for scoped service types. Omitting the var or setting `all` loads every tool. |
 | `AIVEN_ALLOW_SECRETS` | No | `false` | Set to `true` to expose the `aiven_service_connection_info` tool, which returns live credentials (passwords, connection URIs, certs) into the conversation. Disabled while `AIVEN_READ_ONLY=true`. |
 | `AIVEN_WRITE_ALLOWLIST` | No | -- | Comma-separated tool names to re-enable while `AIVEN_READ_ONLY=true` (e.g. `aiven_kafka_topic_create`). Ignored when read-only mode is not enabled. |
 | `MCP_HOST` | No | `https://mcp.aiven.live` | Override the OAuth protected resource host |
@@ -293,6 +293,13 @@ While rejections continue, the server logs a misconfig warning at most once ever
 |---|---|
 | `aiven_clickhouse_read` | Run a read-only SQL query |
 | `aiven_clickhouse_write` | Run a write SQL statement (INSERT, ALTER TABLE, DELETE, UPDATE, CREATE TABLE, etc.) |
+
+### OpenSearch
+
+| Tool | Description |
+|---|---|
+| `aiven_opensearch_read` | Search, count and get documents, list indices, shards, mappings and index settings, check cluster health, node stats and top queries |
+| `aiven_opensearch_write` | Create, replace, update and delete documents, create indices, add mapping fields |
 
 ### Applications
 

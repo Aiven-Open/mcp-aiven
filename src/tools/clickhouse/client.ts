@@ -15,16 +15,10 @@ import {
 import { VERSION } from '../../config.js';
 import { ClickHouseOutcome } from '../../types.js';
 import { REDACTED_PLACEHOLDER } from '../../security.js';
-
-export interface ClickHouseTarget {
-  host: string;
-  port: number;
-  user: string;
-  password: string;
-}
+import type { ServiceTarget } from '../../shared/direct-service/endpoint.js';
 
 export interface ClickHouseRequest {
-  target: ClickHouseTarget;
+  target: ServiceTarget;
   sql: string;
   /** Sent as ClickHouse settings, except query_id, which is sent as the query's id. */
   settings: Record<string, string | number>;
@@ -273,7 +267,7 @@ function outcomeForExceptionCode(code: number, status: number): ClickHouseOutcom
   return status >= 400 && status < 500 ? ClickHouseOutcome.SqlError : ClickHouseOutcome.QueryFailed;
 }
 
-function errorForNetworkFailure(err: unknown, target: ClickHouseTarget): ClickHouseError {
+function errorForNetworkFailure(err: unknown, target: ServiceTarget): ClickHouseError {
   const cause = err instanceof Error ? err : new Error(String(err));
   const outcome = outcomeForNetworkError(errorCode(cause));
   const failure =

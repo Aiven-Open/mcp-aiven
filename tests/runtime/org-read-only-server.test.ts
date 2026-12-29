@@ -19,6 +19,8 @@ const WRITE_TOOL = 'aiven_kafka_topic_create';
 const CONNECTION_INFO_TOOL = 'aiven_service_connection_info';
 const CLICKHOUSE_READ_TOOL = 'aiven_clickhouse_read';
 const CLICKHOUSE_WRITE_TOOL = 'aiven_clickhouse_write';
+const OPENSEARCH_READ_TOOL = 'aiven_opensearch_read';
+const OPENSEARCH_WRITE_TOOL = 'aiven_opensearch_write';
 
 const ORG_READ_ONLY = { organization_id: 'org1', mcp_enabled: true, mcp_read_only: true };
 const ORG_WRITABLE = { organization_id: 'org2', mcp_enabled: true, mcp_read_only: false };
@@ -200,15 +202,21 @@ describe('stdio: organization read-only policy', () => {
       name: 'by default',
       organization: ORG_WRITABLE,
       env: {},
-      listed: [CLICKHOUSE_READ_TOOL, CLICKHOUSE_WRITE_TOOL, WRITE_TOOL],
+      listed: [
+        CLICKHOUSE_READ_TOOL,
+        CLICKHOUSE_WRITE_TOOL,
+        OPENSEARCH_READ_TOOL,
+        OPENSEARCH_WRITE_TOOL,
+        WRITE_TOOL,
+      ],
       hidden: [],
     },
     {
       name: 'with AIVEN_READ_ONLY',
       organization: ORG_WRITABLE,
       env: { AIVEN_READ_ONLY: 'true' },
-      listed: [CLICKHOUSE_READ_TOOL],
-      hidden: [CLICKHOUSE_WRITE_TOOL],
+      listed: [CLICKHOUSE_READ_TOOL, OPENSEARCH_READ_TOOL],
+      hidden: [CLICKHOUSE_WRITE_TOOL, OPENSEARCH_WRITE_TOOL],
     },
     {
       name: 'with AIVEN_READ_ONLY and the write tool allow-listed',
@@ -222,24 +230,36 @@ describe('stdio: organization read-only policy', () => {
       organization: ORG_WRITABLE,
       env: { AIVEN_SERVICES_SCOPE: 'clickhouse' },
       listed: [CLICKHOUSE_READ_TOOL, CLICKHOUSE_WRITE_TOOL],
-      hidden: [WRITE_TOOL],
+      hidden: [OPENSEARCH_READ_TOOL, OPENSEARCH_WRITE_TOOL, WRITE_TOOL],
+    },
+    {
+      name: 'with the opensearch scope',
+      organization: ORG_WRITABLE,
+      env: { AIVEN_SERVICES_SCOPE: 'opensearch' },
+      listed: [OPENSEARCH_READ_TOOL, OPENSEARCH_WRITE_TOOL],
+      hidden: [CLICKHOUSE_READ_TOOL, CLICKHOUSE_WRITE_TOOL, WRITE_TOOL],
     },
     {
       name: 'with the kafka scope',
       organization: ORG_WRITABLE,
       env: { AIVEN_SERVICES_SCOPE: 'kafka' },
       listed: [WRITE_TOOL],
-      hidden: [CLICKHOUSE_READ_TOOL, CLICKHOUSE_WRITE_TOOL],
+      hidden: [
+        CLICKHOUSE_READ_TOOL,
+        CLICKHOUSE_WRITE_TOOL,
+        OPENSEARCH_READ_TOOL,
+        OPENSEARCH_WRITE_TOOL,
+      ],
     },
     {
       name: 'in a read-only organization',
       organization: ORG_READ_ONLY,
       env: {},
-      listed: [CLICKHOUSE_READ_TOOL],
-      hidden: [CLICKHOUSE_WRITE_TOOL],
+      listed: [CLICKHOUSE_READ_TOOL, OPENSEARCH_READ_TOOL],
+      hidden: [CLICKHOUSE_WRITE_TOOL, OPENSEARCH_WRITE_TOOL],
     },
   ])(
-    'treats the ClickHouse tools like every other tool: $name',
+    'treats the ClickHouse and OpenSearch tools like every other tool: $name',
     async ({ organization, env, listed, hidden }) => {
       policyAnswer = { status: 200, body: { organizations: [organization] } };
       await withStdio(env, ({ toolNames }) => {

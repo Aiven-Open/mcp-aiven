@@ -3,13 +3,13 @@ import { vi } from 'vitest';
 import type { AivenClient } from '../../src/client.js';
 import { PolicyRead, type McpPolicyResult, type OrgMcpPolicy } from '../../src/org-policy.js';
 import type { HandlerContext, ToolDefinition, ToolResult } from '../../src/types.js';
-import type { ClickHouseService } from '../../src/tools/clickhouse/endpoint.js';
+import type { DirectService } from '../../src/shared/direct-service/endpoint.js';
 
 export const PASSWORD = 'AVNS_secret123';
 export const REQUEST_ID = 'req-123';
 export const ORG = 'org-owner';
 
-export const RUNNING_SERVICE: ClickHouseService = {
+export const RUNNING_SERVICE: DirectService = {
   service_type: 'clickhouse',
   state: 'RUNNING',
   project_vpc_id: null,

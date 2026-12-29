@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  resolveClickHouseEndpoint,
-  type ClickHouseService,
-} from '../../src/tools/clickhouse/endpoint.js';
+  resolveServiceEndpoint,
+  type DirectService,
+} from '../../src/shared/direct-service/endpoint.js';
+import { CLICKHOUSE_ENGINE } from '../../src/tools/clickhouse/shared.js';
 
-type Component = NonNullable<ClickHouseService['components']>[number];
+const resolveClickHouseEndpoint = (
+  found: DirectService,
+  transport: 'stdio' | 'http'
+): ReturnType<typeof resolveServiceEndpoint> =>
+  resolveServiceEndpoint(found, CLICKHOUSE_ENGINE, transport);
+
+type Component = NonNullable<DirectService['components']>[number];
 
 function https(route: string, host: string, overrides: Partial<Component> = {}): Component {
   return {
@@ -20,7 +27,7 @@ function https(route: string, host: string, overrides: Partial<Component> = {}):
 const DYNAMIC = https('dynamic', 'ch-dynamic.aivencloud.com');
 const PUBLIC = https('public', 'public-ch.aivencloud.com');
 
-function service(overrides: Partial<ClickHouseService> = {}): ClickHouseService {
+function service(overrides: Partial<DirectService> = {}): DirectService {
   return {
     service_type: 'clickhouse',
     state: 'RUNNING',
@@ -109,7 +116,7 @@ describe('resolveClickHouseEndpoint', () => {
   it('rejects a service that is not ClickHouse', () => {
     expect(resolveClickHouseEndpoint(service({ service_type: 'pg' }), 'stdio')).toMatchObject({
       ok: false,
-      outcome: 'not_clickhouse',
+      outcome: 'wrong_service_type',
     });
   });
 
