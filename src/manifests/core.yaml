@@ -250,8 +250,18 @@ tools:
     path: /project/{project}/service/{service_name}/query/activity
     category: core
     readOnly: true
+    # Sent explicitly: the API's own default, `client_id:desc`, is rejected for PostgreSQL and MySQL.
+    defaults:
+      order_by: 'query_duration:desc'
+    schema_overrides:
+      properties:
+        order_by:
+          type: string
+          description: 'Sort order as `column:asc` or `column:desc`, comma-separated for several columns. Columns valid for both PostgreSQL and MySQL: `query_duration`, `pid`, `state`, `datname`, `usename`, `client_addr`, `query`.'
+          maxLength: 256
+          default: 'query_duration:desc'
     description: |
-      Fetch current queries / connections for the service. Body params: `limit` (1–5000, default 100), `offset` (default 0), `order_by` (default `client_id:desc`).
+      Fetch current queries / connections for a PostgreSQL, MySQL or Valkey service. Other service types are not supported. Body params: `limit` (1–5000, default 100), `offset` (default 0), `order_by` (default `query_duration:desc`).
 
       Returns `queries`: an array where each item describes one connection. Item fields are engine-specific. Always-available identifiers include `pid`, `state`, `query`, `query_duration`, `query_start`, `client_addr`, `client_port`, `application_name`, `backend_start`, `backend_type`, `wait_event`, `wait_event_type`.
 
@@ -262,39 +272,15 @@ tools:
     readOnly: true
 
     description: |
-      Fetch metrics for **managed data services** (PostgreSQL, MySQL, ClickHouse, Kafka, OpenSearch, etc.) — i.e. not `service_type: application`.
+      Fetch metrics for any service type: data services (PostgreSQL, MySQL, ClickHouse, Kafka, OpenSearch, etc.) and **application** services (`service_type: application`).
 
-      **Do not use** for **application** services (custom apps deployed as an Aiven “application” service). For those, use **`aiven_service_application_metrics_get`** instead (GET `…/application/metrics`). If unsure, call `aiven_service_get` first and check `service_type`.
+      Application services return only `cpu_usage` (percent of allocated CPU) and `mem_usage` (MiB, not a percentage).
 
       Use `period` to control the time window: `hour`, `day`, `week`, `month`, or `year`. **Default to `day`** for general overview requests; use `hour` only when the user is investigating something that just happened, and longer windows only when explicitly asked.
 
       **Response modes:** With `metrics` omitted, returns an overview: the list of available metric names plus min/avg/max/latest per series. With `metrics` set to one or more names from that list (e.g. `["cpu_usage"]`), returns the complete per-point time series for those metrics, so individual spikes are visible.
 
       For Kafka services, optionally pass `kafka_topic_name` to get topic-level metrics.
-
-  # Not in public OpenAPI — schema is maintained here (see generator manual_schema).
-  - name: aiven_service_application_metrics_get
-    method: GET
-    path: /project/{project}/service/{service_name}/application/metrics
-    category: core
-    readOnly: true
-    manual_schema:
-      type: object
-      properties:
-        project:
-          type: string
-        service_name:
-          type: string
-      required:
-        - project
-        - service_name
-    manual_strict: true
-    description: |
-      **Preferred tool** when the user asks for **application** metrics, or the target is an **application** service (`service_type: application`).
-
-      Calls **`GET …/application/metrics`**. Do **not** use `aiven_service_metrics_fetch` for these — that tool targets **`POST …/metrics`** for managed data services only.
-
-      If the service type is unknown, call **`aiven_service_get`** first, then choose this tool if `service_type` is `application`.
 
   - name: aiven_project_vpc_list
     method: GET
