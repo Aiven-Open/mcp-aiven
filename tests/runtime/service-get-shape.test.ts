@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { reorderServiceFields, shapeServiceGetResponse } from '../../src/tools/service-get-shape.js';
+import {
+  reorderServiceFields,
+  shapeServiceGetResponse,
+} from '../../src/tools/service-get-shape.js';
 
 describe('service-get-shape', () => {
   it('places core fields before bulky arrays regardless of input key order', () => {
@@ -36,11 +39,89 @@ describe('service-get-shape', () => {
   });
 
   it('wraps the service object on full tool responses', () => {
-    const shaped = shapeServiceGetResponse({
-      service: { acl: [1], state: 'RUNNING', plan: 'startup-2' },
-    });
+    const shaped = shapeServiceGetResponse(
+      { service: { acl: [1], state: 'RUNNING', plan: 'startup-2' } },
+      { include: ['acl'] }
+    );
     const service = shaped['service'] as Record<string, unknown>;
     expect(Object.keys(service)).toEqual(['state', 'plan', 'acl']);
+  });
+
+  describe('large lists', () => {
+    const kafkaService = (): Record<string, unknown> => ({
+      service_name: 'kafka-big',
+      plan: 'business-4',
+      state: 'RUNNING',
+      acl: [{ id: 'a' }, { id: 'b' }],
+      users: [{ username: 'avnadmin' }],
+      topics: [{ topic_name: 't1' }, { topic_name: 't2' }, { topic_name: 't3' }],
+      backups: [{ backup_name: 'b1' }],
+      maintenance: { dow: 'monday', time: '10:00:00', updates: [{ description: 'u1' }] },
+    });
+    const serviceOf = (shaped: Record<string, unknown>): Record<string, unknown> =>
+      shaped['service'] as Record<string, unknown>;
+
+    it('returns counts instead of the lists by default', () => {
+      const service = serviceOf(shapeServiceGetResponse({ service: kafkaService() }));
+
+      expect(service).toMatchObject({
+        service_name: 'kafka-big',
+        plan: 'business-4',
+        acl_count: 2,
+        users_count: 1,
+        topics_count: 3,
+        backups_count: 1,
+        maintenance: { dow: 'monday', time: '10:00:00', updates_count: 1 },
+      });
+      for (const key of ['acl', 'users', 'topics', 'backups']) {
+        expect(service).not.toHaveProperty(key);
+      }
+      expect(service['maintenance']).not.toHaveProperty('updates');
+    });
+
+    it('returns only the requested lists in full', () => {
+      const service = serviceOf(
+        shapeServiceGetResponse(
+          { service: kafkaService() },
+          { include: ['users', 'maintenance_updates'] }
+        )
+      );
+
+      expect(service['users']).toEqual([{ username: 'avnadmin' }]);
+      expect(service['maintenance']).toMatchObject({ updates: [{ description: 'u1' }] });
+      expect(service).not.toHaveProperty('users_count');
+      expect(service).toMatchObject({ acl_count: 2, topics_count: 3, backups_count: 1 });
+    });
+
+    it('names the collapsed lists and how to get them in a note', () => {
+      const note = shapeServiceGetResponse({ service: kafkaService() }, { include: ['acl'] })[
+        'note'
+      ] as string;
+
+      expect(note).toContain('users, topics, backups, maintenance_updates');
+      expect(note).not.toContain('acl,');
+      expect(note).toContain('aiven_kafka_topic_list');
+    });
+
+    it('adds no note and no counts when the service has none of the lists', () => {
+      const shaped = shapeServiceGetResponse({ service: { service_name: 'x', state: 'RUNNING' } });
+
+      expect(shaped).not.toHaveProperty('note');
+      expect(Object.keys(serviceOf(shaped))).toEqual(['service_name', 'state']);
+    });
+
+    it('keeps a huge service far below the result size cap', () => {
+      const topics = Array.from({ length: 20_000 }, (_, i) => ({ topic_name: `topic-${i}` }));
+      const shaped = shapeServiceGetResponse({ service: { ...kafkaService(), topics } });
+
+      expect(JSON.stringify(shaped).length).toBeLessThan(2_000);
+      expect(serviceOf(shaped)['topics_count']).toBe(20_000);
+    });
+
+    it('passes error-shaped responses through unchanged', () => {
+      const error = { message: 'not found' };
+      expect(shapeServiceGetResponse(error)).toBe(error);
+    });
   });
 
   it('serializes core fields at the start of JSON text', () => {
