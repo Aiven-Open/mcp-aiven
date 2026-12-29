@@ -157,18 +157,16 @@ export function shapeServiceGetResponse(
 /** Add the `include` selector to the tool's input schema. */
 function extendIncludeSchema(baseSchema: z.ZodType): z.ZodType {
   if (!(baseSchema instanceof z.ZodObject)) return baseSchema;
-  return baseSchema
-    .extend({
-      [INCLUDE_PARAM]: z
-        .array(z.enum(INCLUDE_OPTIONS))
-        .optional()
-        .describe(
-          'Large lists to return in full instead of as counts. Large Kafka services can have ' +
-            'thousands of entries, which would exceed the tool result size limit. Omit unless you ' +
-            'need the entries themselves; for topics, prefer `aiven_kafka_topic_list`.'
-        ),
-    })
-    .passthrough();
+  return baseSchema.extend({
+    [INCLUDE_PARAM]: z
+      .array(z.enum(INCLUDE_OPTIONS))
+      .optional()
+      .describe(
+        'Large lists to return in full instead of as counts. Large Kafka services can have ' +
+          'thousands of entries, which would exceed the tool result size limit. Omit unless you ' +
+          'need the entries themselves; for topics, prefer `aiven_kafka_topic_list`.'
+      ),
+  });
 }
 
 export function serviceGetConfigOverrides(
