@@ -1,8 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { z } from 'zod';
+import { createApiTool } from '../../src/tools/api-tool.js';
 import {
   reorderServiceFields,
+  serviceGetConfigOverrides,
   shapeServiceGetResponse,
 } from '../../src/tools/service-get-shape.js';
+import { ServiceCategory, READ_ONLY_ANNOTATIONS } from '../../src/types.js';
+import type { ApiToolConfig } from '../../src/types.js';
+import type { AivenClient } from '../../src/client.js';
 
 describe('service-get-shape', () => {
   it('places core fields before bulky arrays regardless of input key order', () => {
@@ -135,5 +141,57 @@ describe('service-get-shape', () => {
     const json = JSON.stringify({ service });
     expect(json.indexOf('"state"')).toBeLessThan(json.indexOf('"acl"'));
     expect(json.indexOf('"plan"')).toBeLessThan(json.indexOf('"acl"'));
+  });
+
+  describe('tool wiring', () => {
+    // Mirrors the schema generated from the Aiven OpenAPI spec: two path params, strict.
+    const baseSchema = z.object({ project: z.string(), service_name: z.string() }).strict();
+
+    const buildTool = (): {
+      tool: ReturnType<typeof createApiTool>;
+      get: ReturnType<typeof vi.fn>;
+    } => {
+      const get = vi.fn().mockResolvedValue({ service: { state: 'RUNNING', users: [{ id: 1 }] } });
+      const config: ApiToolConfig = {
+        name: 'aiven_service_get',
+        category: ServiceCategory.Core,
+        title: 'Get service',
+        description: 'Get service',
+        method: 'GET',
+        path: '/project/{project}/service/{service_name}',
+        inputSchema: baseSchema,
+        annotations: READ_ONLY_ANNOTATIONS,
+        ...serviceGetConfigOverrides('aiven_service_get', baseSchema),
+      };
+      return { tool: createApiTool(config, { get } as unknown as AivenClient), get };
+    };
+
+    const valid = { project: 'dev', service_name: 'kafka-prod' };
+
+    it('adds include to the input schema, rejecting unknown values and unknown params', () => {
+      const schema = buildTool().tool.definition.inputSchema;
+
+      expect(schema.safeParse(valid).success).toBe(true);
+      expect(
+        schema.safeParse({ ...valid, include: ['users', 'maintenance_updates'] }).success
+      ).toBe(true);
+      expect(schema.safeParse({ ...valid, include: ['topcis'] }).success).toBe(false);
+      expect(schema.safeParse({ ...valid, incldue: ['users'] }).success).toBe(false);
+    });
+
+    it('does not forward include to the Aiven API', async () => {
+      const { tool, get } = buildTool();
+
+      await tool.handler({ ...valid, include: ['users'] });
+
+      expect(get).toHaveBeenCalledTimes(1);
+      const [url, options] = get.mock.calls[0] as [string, Record<string, unknown>];
+      expect(url).toBe('/project/dev/service/kafka-prod');
+      expect(options).not.toHaveProperty('query');
+    });
+
+    it('leaves every other tool unchanged', () => {
+      expect(serviceGetConfigOverrides('aiven_service_list', baseSchema)).toEqual({});
+    });
   });
 });
