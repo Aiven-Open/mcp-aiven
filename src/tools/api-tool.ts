@@ -135,7 +135,7 @@ export function createApiTool(config: ApiToolConfig, client: AivenClient): ToolD
 
         const processed = config.postProcess ? config.postProcess(filtered, args) : filtered;
 
-        const guidance = config.guidance?.(args, processed);
+        const guidance = config.guidance?.(args);
         return toolSuccess(
           guidance
             ? wrapUntrustedResponseWithGuidance(guidance, processed)

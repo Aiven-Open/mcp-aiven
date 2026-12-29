@@ -15,7 +15,7 @@ const INCLUDE_PARAM = 'include';
 /** Top-level lists of `service` that are replaced by `<key>_count` unless requested. */
 const COUNTED_LISTS = ['acl', 'backups', 'topics', 'users'] as const;
 
-/** `maintenance.updates` is nested; its `include` value is its path, matching the docs and the guidance. */
+/** `maintenance.updates` is nested; its `include` value is its path, matching the docs and the note. */
 const MAINTENANCE_UPDATES = 'maintenance.updates';
 
 const INCLUDE_OPTIONS = [...COUNTED_LISTS, MAINTENANCE_UPDATES] as const;
@@ -110,16 +110,21 @@ function requestedIncludes(args: Record<string, unknown>): ReadonlySet<string> {
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : []);
 }
 
-/** Replace each list that is too long and was not requested with its count (`acl` -> `acl_count`). */
+/**
+ * Replace each list that is too long and was not requested with its count (`acl` -> `acl_count`).
+ * Returns the shaped service and the `include` values that were collapsed.
+ */
 function collapseLargeLists(
   service: Record<string, unknown>,
   include: ReadonlySet<string>
-): Record<string, unknown> {
+): { service: Record<string, unknown>; collapsed: string[] } {
   const shaped: Record<string, unknown> = {};
+  const collapsed: string[] = [];
 
   for (const [key, value] of Object.entries(service)) {
     if (isCountedList(key) && Array.isArray(value) && isTooLong(value) && !include.has(key)) {
       shaped[`${key}_count`] = value.length;
+      collapsed.push(key);
     } else {
       shaped[key] = value;
     }
@@ -130,10 +135,11 @@ function collapseLargeLists(
     const { updates, ...rest } = maintenance;
     if (Array.isArray(updates) && isTooLong(updates)) {
       shaped['maintenance'] = { ...rest, updates_count: updates.length };
+      collapsed.push(MAINTENANCE_UPDATES);
     }
   }
 
-  return shaped;
+  return { service: shaped, collapsed };
 }
 
 export function shapeServiceGetResponse(
@@ -143,43 +149,18 @@ export function shapeServiceGetResponse(
   const service = data['service'];
   if (!isRecord(service)) return data;
 
-  const shaped = collapseLargeLists(service, requestedIncludes(args));
-  return { ...data, service: reorderServiceFields(shaped) };
-}
-
-/**
- * The `include` values of the lists that `shapeServiceGetResponse` returned as counts. It reads
- * only key names and returns only values from `INCLUDE_OPTIONS`, never values from the response.
- */
-function collapsedLists(data: Record<string, unknown>): string[] {
-  const service = data['service'];
-  if (!isRecord(service)) return [];
-
-  const collapsed: string[] = COUNTED_LISTS.filter(
-    (key) => `${key}_count` in service && !(key in service)
-  );
-  const maintenance = service['maintenance'];
-  if (isRecord(maintenance) && 'updates_count' in maintenance && !('updates' in maintenance)) {
-    collapsed.push(MAINTENANCE_UPDATES);
-  }
-  return collapsed;
-}
-
-/**
- * Trusted guidance naming the lists returned as counts and how to get them. It is placed before
- * the untrusted response boundary, so the agent can follow it and it survives result trimming.
- */
-export function serviceGetGuidance(
-  _args: Record<string, unknown>,
-  data: Record<string, unknown>
-): string | undefined {
-  const collapsed = collapsedLists(data);
-  if (collapsed.length === 0) return undefined;
-  return (
-    `Lists whose JSON is longer than ${String(MAX_LIST_CHARS)} characters are returned as counts: ` +
-    `${collapsed.join(', ')}. Pass ${INCLUDE_PARAM}: [...] to get any of them in full. For topics, ` +
-    'prefer `aiven_kafka_topic_list`, which is paginated.'
-  );
+  const { service: shaped, collapsed } = collapseLargeLists(service, requestedIncludes(args));
+  // The note goes first: MCP_MAX_TOOL_RESULT_CHARS trimming keeps the start of the text.
+  return {
+    ...(collapsed.length > 0 && {
+      note:
+        `Lists whose JSON is longer than ${String(MAX_LIST_CHARS)} characters are returned as counts: ${collapsed.join(', ')}. Pass ` +
+        `${INCLUDE_PARAM}: [...] to get any of them in full. For topics, prefer ` +
+        '`aiven_kafka_topic_list`, which is paginated.',
+    }),
+    ...data,
+    service: reorderServiceFields(shaped),
+  };
 }
 
 /** Add the `include` selector to the tool's input schema. */
@@ -201,12 +182,11 @@ function extendIncludeSchema(baseSchema: z.ZodType): z.ZodType {
 export function serviceGetConfigOverrides(
   toolName: string,
   baseSchema: z.ZodType
-): Partial<Pick<ApiToolConfig, 'inputSchema' | 'postProcess' | 'guidance' | 'clientOnlyParams'>> {
+): Partial<Pick<ApiToolConfig, 'inputSchema' | 'postProcess' | 'clientOnlyParams'>> {
   if (toolName !== SERVICE_GET_TOOL_NAME) return {};
   return {
     inputSchema: extendIncludeSchema(baseSchema),
     postProcess: shapeServiceGetResponse,
-    guidance: serviceGetGuidance,
     clientOnlyParams: [INCLUDE_PARAM],
   };
 }
