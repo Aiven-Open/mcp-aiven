@@ -250,18 +250,8 @@ tools:
     path: /project/{project}/service/{service_name}/query/activity
     category: core
     readOnly: true
-    # Sent explicitly: the API's own default, `client_id:desc`, is rejected for PostgreSQL and MySQL.
-    defaults:
-      order_by: 'query_duration:desc'
-    schema_overrides:
-      properties:
-        order_by:
-          type: string
-          description: 'Sort order as `column:asc` or `column:desc`, comma-separated for several columns. Columns valid for both PostgreSQL and MySQL: `query_duration`, `pid`, `state`, `datname`, `usename`, `client_addr`, `query`.'
-          maxLength: 256
-          default: 'query_duration:desc'
     description: |
-      Fetch current queries / connections for a PostgreSQL, MySQL or Valkey service. Other service types are not supported. Body params: `limit` (1–5000, default 100), `offset` (default 0), `order_by` (default `query_duration:desc`).
+      Fetch current queries / connections for the service. Body params: `limit` (1–5000, default 100), `offset` (default 0), `order_by` (default `client_id:desc`).
 
       Returns `queries`: an array where each item describes one connection. Item fields are engine-specific. Always-available identifiers include `pid`, `state`, `query`, `query_duration`, `query_start`, `client_addr`, `client_port`, `application_name`, `backend_start`, `backend_type`, `wait_event`, `wait_event_type`.
 
