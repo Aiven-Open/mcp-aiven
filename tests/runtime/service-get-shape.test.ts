@@ -106,16 +106,54 @@ describe('service-get-shape', () => {
       expect(service).toMatchObject({ topics_count: 500, backups_count: 500 });
     });
 
-    it('collapses a list only above 10,000 characters', () => {
-      const listOfLength = (chars: number): string[] => {
-        // JSON of ["xxx"] is len + 4 characters.
-        return ['x'.repeat(chars - 4)];
-      };
-      const at = serviceOf(shapeServiceGetResponse({ service: { acl: listOfLength(10_000) } }));
-      const over = serviceOf(shapeServiceGetResponse({ service: { acl: listOfLength(10_001) } }));
+    // A one-item list whose JSON is exactly `chars` characters long: ["xxx"] is 4 more than the text.
+    const listOfJsonLength = (chars: number): string[] => ['x'.repeat(chars - 4)];
 
+    it('collapses a list only above 10,000 characters', () => {
+      const at = serviceOf(shapeServiceGetResponse({ service: { acl: listOfJsonLength(10_000) } }));
+      const over = serviceOf(
+        shapeServiceGetResponse({ service: { acl: listOfJsonLength(10_001) } })
+      );
+
+      expect(JSON.stringify(listOfJsonLength(10_000))).toHaveLength(10_000);
       expect(at).toHaveProperty('acl');
+      expect(at).not.toHaveProperty('acl_count');
       expect(over).toHaveProperty('acl_count', 1);
+      expect(over).not.toHaveProperty('acl');
+    });
+
+    it('applies the same limit to maintenance.updates', () => {
+      const maintenanceOf = (updates: string[]): unknown =>
+        serviceOf(
+          shapeServiceGetResponse({ service: { maintenance: { dow: 'monday', updates } } })
+        )['maintenance'];
+
+      expect(maintenanceOf(listOfJsonLength(10_000))).toHaveProperty('updates');
+      expect(maintenanceOf(listOfJsonLength(10_001))).toEqual({ dow: 'monday', updates_count: 1 });
+    });
+
+    it('measures characters, not the number of items', () => {
+      // 3,000 one-digit items is about 6,000 characters: many items, still under the limit.
+      const manySmall = Array.from({ length: 3_000 }, (_, i) => i % 10);
+      // 4 items of 3,000 characters each is about 12,000 characters: few items, over the limit.
+      const fewBig = Array.from({ length: 4 }, () => 'x'.repeat(3_000));
+      const service = serviceOf(
+        shapeServiceGetResponse({ service: { acl: manySmall, topics: fewBig } })
+      );
+
+      expect(service['acl']).toHaveLength(3_000);
+      expect(service).toHaveProperty('topics_count', 4);
+    });
+
+    it('decides for each list on its own', () => {
+      const service = serviceOf(
+        shapeServiceGetResponse({
+          service: { acl: listOfJsonLength(10_001), users: listOfJsonLength(100) },
+        })
+      );
+
+      expect(service).toHaveProperty('acl_count', 1);
+      expect(service['users']).toHaveLength(1);
     });
 
     it('returns only the requested lists in full', () => {
