@@ -150,7 +150,6 @@ export function shapeServiceGetResponse(
   if (!isRecord(service)) return data;
 
   const { service: shaped, collapsed } = collapseLargeLists(service, requestedIncludes(args));
-  // The note goes first: MCP_MAX_TOOL_RESULT_CHARS trimming keeps the start of the text.
   return {
     ...(collapsed.length > 0 && {
       note:
