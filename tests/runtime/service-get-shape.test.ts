@@ -53,36 +53,69 @@ describe('service-get-shape', () => {
     expect(Object.keys(service)).toEqual(['state', 'plan', 'acl']);
   });
 
-  describe('large lists', () => {
+  describe('long lists', () => {
+    // ~16k characters of JSON each, over the 10,000 character limit.
+    const longList = (): Array<{ name: string }> =>
+      Array.from({ length: 500 }, (_, i) => ({ name: `entry-${String(i).padStart(4, '0')}` }));
     const kafkaService = (): Record<string, unknown> => ({
       service_name: 'kafka-big',
       plan: 'business-4',
       state: 'RUNNING',
-      acl: [{ id: 'a' }, { id: 'b' }],
-      users: [{ username: 'avnadmin' }],
-      topics: [{ topic_name: 't1' }, { topic_name: 't2' }, { topic_name: 't3' }],
-      backups: [{ backup_name: 'b1' }],
-      maintenance: { dow: 'monday', time: '10:00:00', updates: [{ description: 'u1' }] },
+      acl: longList(),
+      users: longList(),
+      topics: longList(),
+      backups: longList(),
+      maintenance: { dow: 'monday', time: '10:00:00', updates: longList() },
     });
     const serviceOf = (shaped: Record<string, unknown>): Record<string, unknown> =>
       shaped['service'] as Record<string, unknown>;
 
-    it('returns counts instead of the lists by default', () => {
+    it('returns counts instead of the lists when they are too long', () => {
       const service = serviceOf(shapeServiceGetResponse({ service: kafkaService() }));
 
       expect(service).toMatchObject({
         service_name: 'kafka-big',
         plan: 'business-4',
-        acl_count: 2,
-        users_count: 1,
-        topics_count: 3,
-        backups_count: 1,
-        maintenance: { dow: 'monday', time: '10:00:00', updates_count: 1 },
+        acl_count: 500,
+        users_count: 500,
+        topics_count: 500,
+        backups_count: 500,
+        maintenance: { dow: 'monday', time: '10:00:00', updates_count: 500 },
       });
       for (const key of ['acl', 'users', 'topics', 'backups']) {
         expect(service).not.toHaveProperty(key);
       }
       expect(service['maintenance']).not.toHaveProperty('updates');
+    });
+
+    it('keeps short lists in full, including empty ones, and never drops them', () => {
+      const shaped = shapeServiceGetResponse({
+        service: {
+          ...kafkaService(),
+          acl: [{ id: 'a' }],
+          users: [],
+          maintenance: { updates: [] },
+        },
+      });
+      const service = serviceOf(shaped);
+
+      expect(service['acl']).toEqual([{ id: 'a' }]);
+      expect(service['users']).toEqual([]);
+      expect(service['maintenance']).toEqual({ updates: [] });
+      expect(service).not.toHaveProperty('acl_count');
+      expect(service).toMatchObject({ topics_count: 500, backups_count: 500 });
+    });
+
+    it('collapses a list only above 10,000 characters', () => {
+      const listOfLength = (chars: number): string[] => {
+        // JSON of ["xxx"] is len + 4 characters.
+        return ['x'.repeat(chars - 4)];
+      };
+      const at = serviceOf(shapeServiceGetResponse({ service: { acl: listOfLength(10_000) } }));
+      const over = serviceOf(shapeServiceGetResponse({ service: { acl: listOfLength(10_001) } }));
+
+      expect(at).toHaveProperty('acl');
+      expect(over).toHaveProperty('acl_count', 1);
     });
 
     it('returns only the requested lists in full', () => {
@@ -93,10 +126,10 @@ describe('service-get-shape', () => {
         )
       );
 
-      expect(service['users']).toEqual([{ username: 'avnadmin' }]);
-      expect(service['maintenance']).toMatchObject({ updates: [{ description: 'u1' }] });
+      expect(service['users']).toHaveLength(500);
+      expect(service['maintenance']).toMatchObject({ updates: expect.any(Array) });
       expect(service).not.toHaveProperty('users_count');
-      expect(service).toMatchObject({ acl_count: 2, topics_count: 3, backups_count: 1 });
+      expect(service).toMatchObject({ acl_count: 500, topics_count: 500, backups_count: 500 });
     });
 
     it('names the collapsed lists and how to get them in a note', () => {
@@ -104,16 +137,19 @@ describe('service-get-shape', () => {
         'note'
       ] as string;
 
+      expect(note).toContain('10000 characters');
       expect(note).toContain('users, topics, backups, maintenance_updates');
       expect(note).not.toContain('acl,');
       expect(note).toContain('aiven_kafka_topic_list');
     });
 
-    it('adds no note and no counts when the service has none of the lists', () => {
-      const shaped = shapeServiceGetResponse({ service: { service_name: 'x', state: 'RUNNING' } });
+    it('adds no note when nothing was collapsed', () => {
+      const shaped = shapeServiceGetResponse({
+        service: { service_name: 'x', state: 'RUNNING', acl: [{ id: 'a' }], topics: [] },
+      });
 
       expect(shaped).not.toHaveProperty('note');
-      expect(Object.keys(serviceOf(shaped))).toEqual(['service_name', 'state']);
+      expect(Object.keys(serviceOf(shaped))).toEqual(['service_name', 'state', 'acl', 'topics']);
     });
 
     it('keeps a huge service far below the result size cap', () => {

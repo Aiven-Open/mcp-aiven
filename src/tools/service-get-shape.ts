@@ -3,6 +3,12 @@ import type { ApiToolConfig } from '../types.js';
 
 const SERVICE_GET_TOOL_NAME = 'aiven_service_get';
 
+/**
+ * A list is replaced by its count only when its JSON is longer than this many characters
+ * (about 3k tokens). Smaller lists are returned in full.
+ */
+const MAX_LIST_CHARS = 10_000;
+
 /** The one client-side input param: which large lists to return in full. */
 const INCLUDE_PARAM = 'include';
 
@@ -95,13 +101,17 @@ function isCountedList(key: string): key is (typeof COUNTED_LISTS)[number] {
   return (COUNTED_LISTS as readonly string[]).includes(key);
 }
 
+function isTooLong(list: unknown[]): boolean {
+  return JSON.stringify(list).length > MAX_LIST_CHARS;
+}
+
 function requestedIncludes(args: Record<string, unknown>): ReadonlySet<string> {
   const raw = args[INCLUDE_PARAM];
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : []);
 }
 
 /**
- * Replace each large list that was not requested with its count (`acl` -> `acl_count`).
+ * Replace each list that is too long and was not requested with its count (`acl` -> `acl_count`).
  * Returns the shaped service and the `include` values that were collapsed.
  */
 function collapseLargeLists(
@@ -112,7 +122,7 @@ function collapseLargeLists(
   const collapsed: string[] = [];
 
   for (const [key, value] of Object.entries(service)) {
-    if (isCountedList(key) && Array.isArray(value) && !include.has(key)) {
+    if (isCountedList(key) && Array.isArray(value) && isTooLong(value) && !include.has(key)) {
       shaped[`${key}_count`] = value.length;
       collapsed.push(key);
     } else {
@@ -124,6 +134,7 @@ function collapseLargeLists(
   if (
     isRecord(maintenance) &&
     Array.isArray(maintenance['updates']) &&
+    isTooLong(maintenance['updates']) &&
     !include.has(MAINTENANCE_UPDATES)
   ) {
     const { updates, ...rest } = maintenance;
@@ -147,7 +158,7 @@ export function shapeServiceGetResponse(
     service: reorderServiceFields(shaped),
     ...(collapsed.length > 0 && {
       note:
-        `Large lists are returned as counts: ${collapsed.join(', ')}. Pass ` +
+        `Lists longer than ${String(MAX_LIST_CHARS)} characters are returned as counts: ${collapsed.join(', ')}. Pass ` +
         `${INCLUDE_PARAM}: [...] to get any of them in full. For topics, prefer ` +
         '`aiven_kafka_topic_list`, which is paginated.',
     }),
@@ -162,8 +173,9 @@ function extendIncludeSchema(baseSchema: z.ZodType): z.ZodType {
       .array(z.enum(INCLUDE_OPTIONS))
       .optional()
       .describe(
-        'Large lists to return in full instead of as counts. Large Kafka services can have ' +
-          'thousands of entries, which would exceed the tool result size limit. Omit unless you ' +
+        'Lists to return in full even when they are long. Lists over ' +
+          `${String(MAX_LIST_CHARS)} characters are returned as counts, because large Kafka services ` +
+          'can have thousands of entries. Omit unless you ' +
           'need the entries themselves; for topics, prefer `aiven_kafka_topic_list`.'
       ),
   });
