@@ -220,6 +220,7 @@ describe('managed-agents manifest', () => {
       expect(description, name).toMatch(/consumer lag/);
       expect(description, name).toMatch(/slow queries/);
       expect(description, name).toMatch(/ask the user before granting it/);
+      expect(description, name).toMatch(/runs SQL queries on PostgreSQL needs `read_write`/);
     }
   });
 

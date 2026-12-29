@@ -77,7 +77,7 @@ tools:
 
       Always call `aiven_managed_agents_environment_model_list` before creating an agent, and set `model` to one of the returned `handle` values. Do not guess a model and do not ask the user to invent one. Optional `tool_ids` come from `tools[].id` on `aiven_managed_agents_environment_integration_list`.
 
-      If the user asks for something related to their Aiven services, such as Kafka consumer lag or PostgreSQL slow queries, connect Aiven after the agent exists with `aiven_managed_agents_agent_aiven_connect`. Use tier `read_only` and the matching tool group, for example `kafka` or `postgresql`. `read_only` cannot read Kafka topic data or PostgreSQL query data. If the use case needs that, or you think the agent needs `read_write` or `full_access`, ask the user before granting it.
+      If the user asks for something related to their Aiven services, such as Kafka consumer lag or PostgreSQL slow queries, connect Aiven after the agent exists with `aiven_managed_agents_agent_aiven_connect`. Use tier `read_only` and the matching tool group, for example `kafka` or `postgresql`. `read_only` cannot run SQL queries on PostgreSQL or read Kafka topic data. An agent that runs SQL queries on PostgreSQL needs `read_write`. If the use case needs that, or you think the agent needs `read_write` or `full_access`, ask the user before granting it.
 
       When the user asks to connect Slack, GitHub, or another third-party integration, first call `aiven_managed_agents_environment_integration_list`. If that integration is already connected, show the user its tool list and ask which tools to connect. Pass only the chosen `tools[].id` values as `tool_ids`. Do not attach third-party tools until the user chooses. If it is not connected, tell the user to open Aiven Console, go to the project, then Agents. Do not ask the user to paste an integration token into chat.
 
@@ -225,7 +225,7 @@ tools:
     description: |
       Connect Aiven tools to an agent at the chosen access tier, capped at the caller's own project access. Calling again with a different tier updates the grant. No token needs to be pasted.
 
-      If the agent needs to inspect or act on the user's Aiven services, such as Kafka consumer lag or PostgreSQL slow queries, connect Aiven with this tool. Default to tier `read_only` and the matching tool group, for example `kafka` or `postgresql`. `read_only` cannot read Kafka topic data or PostgreSQL query data. If the use case needs that, or you think the agent needs `read_write` or `full_access`, ask the user before granting it.
+      If the agent needs to inspect or act on the user's Aiven services, such as Kafka consumer lag or PostgreSQL slow queries, connect Aiven with this tool. Default to tier `read_only` and the matching tool group, for example `kafka` or `postgresql`. `read_only` cannot run SQL queries on PostgreSQL or read Kafka topic data. An agent that runs SQL queries on PostgreSQL needs `read_write`. If the use case needs that, or you think the agent needs `read_write` or `full_access`, ask the user before granting it.
 
       Required `environment` is the environment `name` from `aiven_managed_agents_environment_list`. Take `tier` and optional `tool_categories` from `aiven_managed_agents_aiven_tier_list`. Omit `tool_categories` or pass an empty list to attach every group.
 
