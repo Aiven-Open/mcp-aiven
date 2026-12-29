@@ -4,6 +4,7 @@ import { createApiTool } from '../../src/tools/api-tool.js';
 import {
   reorderServiceFields,
   serviceGetConfigOverrides,
+  serviceGetGuidance,
   shapeServiceGetResponse,
 } from '../../src/tools/service-get-shape.js';
 import { ServiceCategory, READ_ONLY_ANNOTATIONS } from '../../src/types.js';
@@ -170,24 +171,37 @@ describe('service-get-shape', () => {
       expect(service).toMatchObject({ acl_count: 500, topics_count: 500, backups_count: 500 });
     });
 
-    it('names the collapsed lists and how to get them in a note', () => {
-      const note = shapeServiceGetResponse({ service: kafkaService() }, { include: ['acl'] })[
-        'note'
-      ] as string;
+    it('names the collapsed lists and how to get them in the guidance', () => {
+      const args = { include: ['acl'] };
+      const guidance = serviceGetGuidance(
+        args,
+        shapeServiceGetResponse({ service: kafkaService() }, args)
+      );
 
-      expect(note).toContain('10000 characters');
-      expect(note).toContain('users, topics, backups, maintenance.updates');
-      expect(note).not.toContain('acl,');
-      expect(note).toContain('aiven_kafka_topic_list');
+      expect(guidance).toContain('10000 characters');
+      expect(guidance).toContain('counts: backups, topics, users, maintenance.updates.');
+      expect(guidance).not.toContain('acl,');
+      expect(guidance).toContain('aiven_kafka_topic_list');
     });
 
-    it('adds no note when nothing was collapsed', () => {
+    it('adds no guidance and no note when nothing was collapsed', () => {
       const shaped = shapeServiceGetResponse({
         service: { service_name: 'x', state: 'RUNNING', acl: [{ id: 'a' }], topics: [] },
       });
 
-      expect(shaped).not.toHaveProperty('note');
+      expect(serviceGetGuidance({}, shaped)).toBeUndefined();
+      expect(Object.keys(shaped)).toEqual(['service']);
       expect(Object.keys(serviceOf(shaped))).toEqual(['service_name', 'state', 'acl', 'topics']);
+    });
+
+    it('never puts the guidance inside the response data', () => {
+      expect(Object.keys(shapeServiceGetResponse({ service: kafkaService() }))).toEqual([
+        'service',
+      ]);
+    });
+
+    it('adds no guidance for error-shaped responses', () => {
+      expect(serviceGetGuidance({}, { message: 'not found' })).toBeUndefined();
     });
 
     it('keeps a huge service far below the result size cap', () => {
@@ -221,11 +235,13 @@ describe('service-get-shape', () => {
     // Mirrors the schema generated from the Aiven OpenAPI spec: two path params, strict.
     const baseSchema = z.object({ project: z.string(), service_name: z.string() }).strict();
 
-    const buildTool = (): {
+    const buildTool = (
+      response: Record<string, unknown> = { service: { state: 'RUNNING', users: [{ id: 1 }] } }
+    ): {
       tool: ReturnType<typeof createApiTool>;
       get: ReturnType<typeof vi.fn>;
     } => {
-      const get = vi.fn().mockResolvedValue({ service: { state: 'RUNNING', users: [{ id: 1 }] } });
+      const get = vi.fn().mockResolvedValue(response);
       const config: ApiToolConfig = {
         name: 'aiven_service_get',
         category: ServiceCategory.Core,
@@ -262,6 +278,29 @@ describe('service-get-shape', () => {
       const [url, options] = get.mock.calls[0] as [string, Record<string, unknown>];
       expect(url).toBe('/project/dev/service/kafka-prod');
       expect(options).not.toHaveProperty('query');
+    });
+
+    it('puts the guidance before the untrusted boundary, where trimming keeps it', async () => {
+      const users = Array.from({ length: 500 }, (_, i) => ({ username: `user-${String(i)}` }));
+      const { tool } = buildTool({ service: { state: 'RUNNING', users } });
+
+      const result = await tool.handler(valid);
+      const text = (result.content[0] as { text: string }).text;
+
+      expect(text.startsWith('Trusted server guidance:\n')).toBe(true);
+      const boundary = text.indexOf('<untrusted-aiven-response-');
+      expect(text.indexOf('users_count')).toBeGreaterThan(boundary);
+      expect(text.slice(0, boundary)).toContain('returned as counts: users.');
+      expect(text.slice(boundary)).not.toContain('"note"');
+    });
+
+    it('adds no guidance when nothing was collapsed', async () => {
+      const { tool } = buildTool();
+
+      const result = await tool.handler(valid);
+      const text = (result.content[0] as { text: string }).text;
+
+      expect(text).not.toContain('Trusted server guidance');
     });
 
     it('leaves every other tool unchanged', () => {
