@@ -139,7 +139,7 @@ tools:
 
       **Returns:** A `service` object; exact keys depend on `service_type` (Postgres example below). Not an exhaustive listing.
 
-      **Long lists are counts:** when `acl`, `users`, `topics`, `backups` or `maintenance.updates` is longer than 10,000 characters it comes back as `acl_count`, `users_count`, `topics_count`, `backups_count` and `maintenance.updates_count` (shorter lists are returned in full), because on large Kafka services they exceed the tool result size limit. Pass `include` (e.g. `["users"]`; values: `acl`, `users`, `topics`, `backups`, `maintenance_updates`) to get a list in full. To list Kafka topics, use `aiven_kafka_topic_list`, which is paginated.
+      **Long lists are counts:** when the JSON of `acl`, `users`, `topics`, `backups` or `maintenance.updates` is longer than 10,000 characters, that list comes back as `acl_count`, `users_count`, `topics_count`, `backups_count` and `maintenance.updates_count` (shorter lists are returned in full), because on large Kafka services they exceed the tool result size limit. Pass `include` (e.g. `["users"]`; values: `acl`, `users`, `topics`, `backups`, `maintenance.updates`) to get a list in full. To list Kafka topics, use `aiven_kafka_topic_list`, which is paginated.
 
       **Core:** `service_name`, `service_type`, `service_type_description`, `state`, `plan`, optional `plan_price_usd`, `cloud_name`, `cloud_description`, `tags`, `create_time`, `update_time`, `termination_protection`, sizing (`disk_space_mb`, `node_count`, node CPU/memory, `metadata` such as `pg_version`), `features`, `maintenance`, `service_notifications`, `tech_emails`, `project_vpc_id`, **`service_integrations`**, **`server_group`**, `cmk_id`, `group_list`, `is_cluster_plan`.
 

@@ -160,7 +160,7 @@ describe('service-get-shape', () => {
       const service = serviceOf(
         shapeServiceGetResponse(
           { service: kafkaService() },
-          { include: ['users', 'maintenance_updates'] }
+          { include: ['users', 'maintenance.updates'] }
         )
       );
 
@@ -176,7 +176,7 @@ describe('service-get-shape', () => {
       ] as string;
 
       expect(note).toContain('10000 characters');
-      expect(note).toContain('users, topics, backups, maintenance_updates');
+      expect(note).toContain('users, topics, backups, maintenance.updates');
       expect(note).not.toContain('acl,');
       expect(note).toContain('aiven_kafka_topic_list');
     });
@@ -247,7 +247,7 @@ describe('service-get-shape', () => {
 
       expect(schema.safeParse(valid).success).toBe(true);
       expect(
-        schema.safeParse({ ...valid, include: ['users', 'maintenance_updates'] }).success
+        schema.safeParse({ ...valid, include: ['users', 'maintenance.updates'] }).success
       ).toBe(true);
       expect(schema.safeParse({ ...valid, include: ['topcis'] }).success).toBe(false);
       expect(schema.safeParse({ ...valid, incldue: ['users'] }).success).toBe(false);

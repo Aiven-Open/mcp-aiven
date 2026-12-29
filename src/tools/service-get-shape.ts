@@ -15,8 +15,8 @@ const INCLUDE_PARAM = 'include';
 /** Top-level lists of `service` that are replaced by `<key>_count` unless requested. */
 const COUNTED_LISTS = ['acl', 'backups', 'topics', 'users'] as const;
 
-/** `maintenance.updates` is nested, so it gets its own `include` value. */
-const MAINTENANCE_UPDATES = 'maintenance_updates';
+/** `maintenance.updates` is nested; its `include` value is its path, matching the docs and the note. */
+const MAINTENANCE_UPDATES = 'maintenance.updates';
 
 const INCLUDE_OPTIONS = [...COUNTED_LISTS, MAINTENANCE_UPDATES] as const;
 
@@ -131,15 +131,12 @@ function collapseLargeLists(
   }
 
   const maintenance = shaped['maintenance'];
-  if (
-    isRecord(maintenance) &&
-    Array.isArray(maintenance['updates']) &&
-    isTooLong(maintenance['updates']) &&
-    !include.has(MAINTENANCE_UPDATES)
-  ) {
+  if (isRecord(maintenance) && !include.has(MAINTENANCE_UPDATES)) {
     const { updates, ...rest } = maintenance;
-    shaped['maintenance'] = { ...rest, updates_count: (updates as unknown[]).length };
-    collapsed.push(MAINTENANCE_UPDATES);
+    if (Array.isArray(updates) && isTooLong(updates)) {
+      shaped['maintenance'] = { ...rest, updates_count: updates.length };
+      collapsed.push(MAINTENANCE_UPDATES);
+    }
   }
 
   return { service: shaped, collapsed };
@@ -158,7 +155,7 @@ export function shapeServiceGetResponse(
     service: reorderServiceFields(shaped),
     ...(collapsed.length > 0 && {
       note:
-        `Lists longer than ${String(MAX_LIST_CHARS)} characters are returned as counts: ${collapsed.join(', ')}. Pass ` +
+        `Lists whose JSON is longer than ${String(MAX_LIST_CHARS)} characters are returned as counts: ${collapsed.join(', ')}. Pass ` +
         `${INCLUDE_PARAM}: [...] to get any of them in full. For topics, prefer ` +
         '`aiven_kafka_topic_list`, which is paginated.',
     }),
@@ -173,7 +170,7 @@ function extendIncludeSchema(baseSchema: z.ZodType): z.ZodType {
       .array(z.enum(INCLUDE_OPTIONS))
       .optional()
       .describe(
-        'Lists to return in full even when they are long. Lists over ' +
+        'Lists to return in full even when they are long. Lists whose JSON is over ' +
           `${String(MAX_LIST_CHARS)} characters are returned as counts, because large Kafka services ` +
           'can have thousands of entries. Omit unless you ' +
           'need the entries themselves; for topics, prefer `aiven_kafka_topic_list`.'
