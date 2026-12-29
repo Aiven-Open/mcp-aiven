@@ -1,4 +1,9 @@
+import { describeTrim } from './trim-report.js';
+
 const DEFAULT_MAX_CHARS = 100_000;
+
+/** Most characters of the notice given to the report of what was cut. */
+const REPORT_RESERVE = 600;
 
 export function getMaxToolResultChars(): number {
   const raw = process.env['MCP_MAX_TOOL_RESULT_CHARS'];
@@ -9,12 +14,18 @@ export function getMaxToolResultChars(): number {
   return n;
 }
 
-function trimSuffix(originalLength: number, limit: number, toolName?: string): string {
+function trimSuffix(
+  originalLength: number,
+  limit: number,
+  toolName?: string,
+  cutReport = ''
+): string {
   return (
     `\n\n---\n**Trimmed:** The ${toolName ?? 'tool'} response was cut because it exceeded the maximum tool output size ` +
     `(${originalLength} characters; cap ${limit} from MCP_MAX_TOOL_RESULT_CHARS). ` +
     `Only the beginning of the payload is included—later entries were omitted. ` +
     `If this was JSON, open brackets were closed so the retained prefix still parses. ` +
+    cutReport +
     `The full data is available with a narrower request or a higher cap.`
   );
 }
@@ -67,6 +78,7 @@ export function applyToolResultCharCap(text: string, toolName?: string): string 
   // Prefer the descriptive notice; fall back to a minimal one when the cap is too tight for it.
   let notice = trimSuffix(text.length, limit, toolName);
   let headLen = limit - notice.length - JSON_CLOSE_RESERVE;
+  let reportBudget = 0;
   if (headLen < 0) {
     notice = `\n… [mcp-aiven: trimmed ${String(text.length)}→${String(limit)} chars]`;
     headLen = limit - notice.length - JSON_CLOSE_RESERVE;
@@ -79,9 +91,17 @@ export function applyToolResultCharCap(text: string, toolName?: string): string 
       );
       return notice.slice(0, limit);
     }
+  } else {
+    // Keep room for the report of what was cut, so the total stays within the cap.
+    reportBudget = Math.min(REPORT_RESERVE, Math.floor(headLen / 4));
+    headLen -= reportBudget;
   }
 
-  const out = closeTruncatedJson(sliceToLineBoundary(text, headLen)) + notice;
+  const head = sliceToLineBoundary(text, headLen);
+  const cutReport = describeTrim(text, head.length, reportBudget);
+  if (cutReport) notice = trimSuffix(text.length, limit, toolName, cutReport);
+
+  const out = closeTruncatedJson(head) + notice;
   console.error(
     'mcp-aiven: Tool result trimmed: %d -> %d chars (tool=%s, MCP_MAX_TOOL_RESULT_CHARS=%d)',
     text.length,

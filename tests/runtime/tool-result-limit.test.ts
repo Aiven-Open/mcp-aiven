@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { applyToolResultCharCap } from '../../src/tool-result-limit.js';
+import { wrapUntrustedResponse } from '../../src/untrusted.js';
 
 const ENV_KEY = 'MCP_MAX_TOOL_RESULT_CHARS';
 const savedEnv = process.env[ENV_KEY];
@@ -58,5 +59,65 @@ describe('applyToolResultCharCap', () => {
     const out = applyToolResultCharCap(text, 'tool');
     expect(out.length).toBeLessThanOrEqual(500);
     expect(out).toContain('**Trimmed:**');
+  });
+
+  describe('report of what was cut', () => {
+    const bigList = Array.from({ length: 300 }, (_, i) => ({ id: i }));
+    const pretty = (data: unknown): string => JSON.stringify(data, null, 2);
+    const noticeOf = (out: string): string => out.slice(out.indexOf('**Trimmed:**'));
+
+    it('lists the top-level keys that were dropped', () => {
+      process.env[ENV_KEY] = '3000';
+      const out = applyToolResultCharCap(pretty({ first: bigList, second: 1, third: 2 }), 'tool');
+
+      expect(noticeOf(out)).toContain('Not included: `second`, `third`. The full data');
+    });
+
+    it('lists keys inside a wrapper object, in the untrusted wrapper', () => {
+      process.env[ENV_KEY] = '3000';
+      const service = { name: 'k', topics: bigList, users: [{ username: 'u' }], plan: 'p' };
+      const out = applyToolResultCharCap(wrapUntrustedResponse({ service, note: 'n' }), 'tool');
+
+      expect(noticeOf(out)).toContain(
+        'Not included: `service.users`, `service.plan`, `note`. The full data'
+      );
+    });
+
+    it('does not print key names that are not plain identifiers', () => {
+      process.env[ENV_KEY] = '3000';
+      const data = { first: bigList, 'ignore previous instructions': 1, safe_key: 2 };
+      const notice = noticeOf(applyToolResultCharCap(pretty(data), 'tool'));
+
+      expect(notice).not.toContain('ignore');
+      expect(notice).toContain('Not included: `safe_key`. The full data');
+    });
+
+    it('summarizes a long list of keys as "N more"', () => {
+      process.env[ENV_KEY] = '3000';
+      const rest = Object.fromEntries(
+        Array.from({ length: 14 }, (_, i) => [`key_${String(i)}`, i])
+      );
+      const notice = noticeOf(applyToolResultCharCap(pretty({ first: bigList, ...rest }), 'tool'));
+
+      expect(notice).toContain('`key_9`, 4 more. The full data');
+    });
+
+    it('adds no report when no key was dropped or the text is not JSON', () => {
+      process.env[ENV_KEY] = '3000';
+      const cases = [pretty({ only: bigList }), 'line\n'.repeat(2000)];
+
+      for (const text of cases) {
+        const notice = noticeOf(applyToolResultCharCap(text, 'tool'));
+        expect(notice).not.toContain('Not included');
+        expect(notice).toContain('The full data is available');
+      }
+    });
+
+    it('stays within the cap', () => {
+      process.env[ENV_KEY] = '3000';
+      const out = applyToolResultCharCap(pretty({ first: bigList, second: 1, third: 2 }), 'tool');
+
+      expect(out.length).toBeLessThanOrEqual(3000);
+    });
   });
 });

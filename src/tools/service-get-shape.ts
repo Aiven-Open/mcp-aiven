@@ -1,6 +1,18 @@
+import { z } from 'zod';
 import type { ApiToolConfig } from '../types.js';
 
 const SERVICE_GET_TOOL_NAME = 'aiven_service_get';
+
+/** The one client-side input param: which large lists to return in full. */
+const INCLUDE_PARAM = 'include';
+
+/** Top-level lists of `service` that are replaced by `<key>_count` unless requested. */
+const COUNTED_LISTS = ['acl', 'backups', 'topics', 'users'] as const;
+
+/** `maintenance.updates` is nested, so it gets its own `include` value. */
+const MAINTENANCE_UPDATES = 'maintenance_updates';
+
+const INCLUDE_OPTIONS = [...COUNTED_LISTS, MAINTENANCE_UPDATES] as const;
 
 /**
  * Keys emitted first on `aiven_service_get` so MCP_MAX_TOOL_RESULT_CHARS trimming
@@ -75,20 +87,96 @@ export function reorderServiceFields(service: Record<string, unknown>): Record<s
   return ordered;
 }
 
-export function shapeServiceGetResponse(data: Record<string, unknown>): Record<string, unknown> {
-  const service = data['service'];
-  if (service === null || typeof service !== 'object' || Array.isArray(service)) {
-    return data;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isCountedList(key: string): key is (typeof COUNTED_LISTS)[number] {
+  return (COUNTED_LISTS as readonly string[]).includes(key);
+}
+
+function requestedIncludes(args: Record<string, unknown>): ReadonlySet<string> {
+  const raw = args[INCLUDE_PARAM];
+  return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : []);
+}
+
+/**
+ * Replace each large list that was not requested with its count (`acl` -> `acl_count`).
+ * Returns the shaped service and the `include` values that were collapsed.
+ */
+function collapseLargeLists(
+  service: Record<string, unknown>,
+  include: ReadonlySet<string>
+): { service: Record<string, unknown>; collapsed: string[] } {
+  const shaped: Record<string, unknown> = {};
+  const collapsed: string[] = [];
+
+  for (const [key, value] of Object.entries(service)) {
+    if (isCountedList(key) && Array.isArray(value) && !include.has(key)) {
+      shaped[`${key}_count`] = value.length;
+      collapsed.push(key);
+    } else {
+      shaped[key] = value;
+    }
   }
+
+  const maintenance = shaped['maintenance'];
+  if (
+    isRecord(maintenance) &&
+    Array.isArray(maintenance['updates']) &&
+    !include.has(MAINTENANCE_UPDATES)
+  ) {
+    const { updates, ...rest } = maintenance;
+    shaped['maintenance'] = { ...rest, updates_count: (updates as unknown[]).length };
+    collapsed.push(MAINTENANCE_UPDATES);
+  }
+
+  return { service: shaped, collapsed };
+}
+
+export function shapeServiceGetResponse(
+  data: Record<string, unknown>,
+  args: Record<string, unknown> = {}
+): Record<string, unknown> {
+  const service = data['service'];
+  if (!isRecord(service)) return data;
+
+  const { service: shaped, collapsed } = collapseLargeLists(service, requestedIncludes(args));
   return {
     ...data,
-    service: reorderServiceFields(service as Record<string, unknown>),
+    service: reorderServiceFields(shaped),
+    ...(collapsed.length > 0 && {
+      note:
+        `Large lists are returned as counts: ${collapsed.join(', ')}. Pass ` +
+        `${INCLUDE_PARAM}: [...] to get any of them in full. For topics, prefer ` +
+        '`aiven_kafka_topic_list`, which is paginated.',
+    }),
   };
 }
 
+/** Add the `include` selector to the tool's input schema. */
+function extendIncludeSchema(baseSchema: z.ZodType): z.ZodType {
+  if (!(baseSchema instanceof z.ZodObject)) return baseSchema;
+  return baseSchema.extend({
+    [INCLUDE_PARAM]: z
+      .array(z.enum(INCLUDE_OPTIONS))
+      .optional()
+      .describe(
+        'Large lists to return in full instead of as counts. Large Kafka services can have ' +
+          'thousands of entries, which would exceed the tool result size limit. Omit unless you ' +
+          'need the entries themselves; for topics, prefer `aiven_kafka_topic_list`.'
+      ),
+  });
+}
+
 export function serviceGetConfigOverrides(
-  toolName: string
-): Partial<Pick<ApiToolConfig, 'postProcess'>> {
+  toolName: string,
+  baseSchema: z.ZodType
+): Partial<Pick<ApiToolConfig, 'inputSchema' | 'postProcess' | 'clientOnlyParams'>> {
   if (toolName !== SERVICE_GET_TOOL_NAME) return {};
-  return { postProcess: shapeServiceGetResponse };
+  return {
+    inputSchema: extendIncludeSchema(baseSchema),
+    postProcess: shapeServiceGetResponse,
+    clientOnlyParams: [INCLUDE_PARAM],
+  };
 }
