@@ -143,9 +143,11 @@ tools:
 
       **Connectivity:** **`components`** (hosts, ports, roles such as primary/replica), **`connection_info`**, **`service_uri`**, **`service_uri_params`**. Sensitive values appear as **`[REDACTED]`** through this MCP.
 
-      **PostgreSQL / engine-specific:** `databases`, **`backups`**, **`connection_pools`**, replica/standby entries in `connection_info`, **`users`**, **`user_config`** (e.g. backups, `ip_filter`, engine tuning).
+      **PostgreSQL / engine-specific:** `databases`, **`backups`**, **`connection_pools`**, replica/standby entries in `connection_info`, **`users`** (for `backups` and `users`, see Large arrays), **`user_config`** (e.g. backups, `ip_filter`, engine tuning).
 
       **Infrastructure:** **`node_states`** (per-node AZ, role, lifecycle).
+
+      **Large arrays:** `acl`, `backups`, `maintenance.updates`, `topics` and `users` are returned in full when they are small. A large one is left out and replaced by `<name>_count` (`maintenance.updates` becomes `updates_count` inside `maintenance`). To get one in full, pass it in `include`, e.g. `include: ["users"]`. For topics, prefer `aiven_kafka_topic_list`, which supports search and pagination.
 
       **Application services:**
       - `state`: It is `RUNNING` when a version serves traffic (which can be the previous version if a newer build is in progress or has failed). It is `REBUILDING` during the first build and while deploying a successful later build. It is `POWEROFF` when powered off or when no deployment has succeeded yet.
