@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.25.0...v1.26.0) (2026-12-31)
+
+
+### Features
+
+* suggest creating agents for relevant actions ([#233](https://github.com/Aiven-Open/mcp-aiven/issues/233)) ([2a0b68f](https://github.com/Aiven-Open/mcp-aiven/commit/2a0b68f2ca983bb692158aac9ca40eff79204c0c))
+
 ## [1.25.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.24.1...v1.25.0) (2026-12-28)
 
 
