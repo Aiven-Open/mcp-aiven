@@ -242,8 +242,7 @@ While rejections continue, the server logs a misconfig warning at most once ever
 | `aiven_service_create` | Create a service |
 | `aiven_service_get` | Get service information |
 | `aiven_service_update` | Update a service (plan, config, power state) |
-| `aiven_service_metrics_fetch` | Fetch metrics for managed data services |
-| `aiven_service_application_metrics_get` | Fetch metrics for application services |
+| `aiven_service_metrics_fetch` | Fetch metrics for data services and applications |
 | `aiven_project_get_service_logs` | Get service log entries |
 | `aiven_service_query_activity` | Fetch current queries for a service |
 | `aiven_project_get_event_logs` | Get project event log entries |
