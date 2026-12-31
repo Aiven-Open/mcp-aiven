@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.1](https://github.com/Aiven-Open/mcp-aiven/compare/v1.26.0...v1.26.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* remove the broken application metrics tool [EVERSQL-2153] ([#235](https://github.com/Aiven-Open/mcp-aiven/issues/235)) ([f7e04a5](https://github.com/Aiven-Open/mcp-aiven/commit/f7e04a5fd6587a86cc2bc55d9766246fde140891))
+
 ## [1.26.0](https://github.com/Aiven-Open/mcp-aiven/compare/v1.25.0...v1.26.0) (2026-12-31)
 
 
