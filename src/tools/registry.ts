@@ -208,7 +208,7 @@ export function loadApiTools(client: AivenClient): ToolDefinition[] {
         // lifts out the version fields for that one tool (no-op for all others).
         ...serviceTypeConfigOverrides(entry.name),
         ...integrationConfigOverrides(entry.name, inputSchema, client),
-        ...serviceGetConfigOverrides(entry.name),
+        ...serviceGetConfigOverrides(entry.name, inputSchema),
         ...plansConfigOverrides(entry.name, inputSchema),
         ...managedAgentsConfigOverrides(entry.name),
       },
