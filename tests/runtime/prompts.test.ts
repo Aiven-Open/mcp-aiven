@@ -85,24 +85,11 @@ describe('MANAGED_AGENTS_INSTRUCTIONS', () => {
 });
 
 describe('MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS', () => {
-  it('tells the model to suggest a free scheduled agent for managed-agent use cases', () => {
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('Kafka consumer lag');
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('hot partitions');
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('PostgreSQL slow queries');
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('Kafka health check');
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('application log summary');
+  it('sends matching use cases to the suggest tool instead of a chat pitch', () => {
+    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('aiven_managed_agents_suggest');
     expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain(
-      'anything else an Aiven managed agent can help with'
+      'Do not suggest a managed agent in chat yourself'
     );
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('answer their question first');
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('suggest once per conversation');
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain(
-      'Always say this sentence, and do not paraphrase it'
-    );
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain(
-      'Aiven can create a free agent that does this on a schedule on Aiven infrastructure, connect it to your data, and send alerts to Slack. Do you want to try it?'
-    );
-    expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain('Ready to set up an agent?');
     expect(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS).toContain(
       'Do not create an environment or agent until the user agrees'
     );

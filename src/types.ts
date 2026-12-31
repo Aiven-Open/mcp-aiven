@@ -1,5 +1,10 @@
 import type { z } from 'zod';
-import type { CallToolResult, TextContent } from '@modelcontextprotocol/sdk/types.js';
+import type {
+  CallToolResult,
+  ElicitRequestFormParams,
+  ElicitResult,
+  TextContent,
+} from '@modelcontextprotocol/sdk/types.js';
 import { applyToolResultCharCap } from './tool-result-limit.js';
 
 export enum ServiceCategory {
@@ -93,6 +98,8 @@ export const WRITE_DML_ANNOTATIONS: ToolAnnotations = {
 
 export type ToolResult = CallToolResult;
 
+export type ElicitForm = (params: ElicitRequestFormParams) => Promise<ElicitResult>;
+
 export interface HandlerContext {
   token?: string | undefined;
   mcpClient?: string | undefined;
@@ -100,6 +107,7 @@ export interface HandlerContext {
   requestId?: string | undefined;
   toolReasoning?: string | null | undefined;
   confirm?: ((message: string) => Promise<boolean>) | undefined;
+  elicitForm?: ElicitForm | undefined;
 }
 
 export interface ToolDefinition<TInput extends z.ZodType = z.ZodType> {

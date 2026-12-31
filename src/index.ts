@@ -13,6 +13,12 @@ import { createOpenSearchCustomTools } from './tools/opensearch/index.js';
 import { createServiceSearchTool } from './tools/service-search.js';
 import { createConnectionInfoTool } from './tools/connection-info.js';
 import { createFeedbackTool, TOOL_NAME as FEEDBACK_TOOL } from './tools/feedback.js';
+import {
+  createManagedAgentSuggestTool,
+  withSuggestHint,
+  MANAGED_AGENT_CREATE_TOOL,
+  TOOL_NAME as AGENT_SUGGEST_TOOL,
+} from './tools/managed-agent-suggest.js';
 import { createStdioTransport, startHttpServer } from './transport.js';
 import {
   ServiceCategory,
@@ -40,7 +46,7 @@ import { scan } from './security/model-armor.js';
 import { unwrapUntrustedResponse } from './untrusted.js';
 import { sanitizeMcpClient } from './mcp-client-header.js';
 import { summarizeCatalog } from './tool-catalog.js';
-import { createConfirm } from './elicitation.js';
+import { createConfirm, createElicitForm } from './elicitation.js';
 
 /** Streamable HTTP: inbound `/mcp` `User-Agent` (SDK `requestInfo.headers`). */
 function mcpClientFromRequestInfo(requestInfo: unknown): string | undefined {
@@ -89,6 +95,7 @@ function loadAllTools(client: AivenClient): ToolDefinition[] {
     ...createDocsTools(),
     ...createServiceSearchTool(client),
     ...createFeedbackTool(client),
+    ...createManagedAgentSuggestTool(),
   ];
 }
 
@@ -121,6 +128,7 @@ function registerTools(
           requestId: obsContext.requestId,
           toolReasoning: obsContext.toolReasoning,
           confirm: createConfirm(server, extra),
+          elicitForm: createElicitForm(server, extra),
         };
 
         // Scan tool input for prompt injection / jailbreak before acting on it.
@@ -173,6 +181,9 @@ async function main(): Promise<void> {
       const allowed = options.categories;
       tools = tools.filter((t) => allowed.has(t.category));
     }
+    tools = tools.some((t) => t.name === MANAGED_AGENT_CREATE_TOOL)
+      ? tools.map(withSuggestHint)
+      : tools.filter((t) => t.name !== AGENT_SUGGEST_TOOL);
 
     if (options.allowSecrets) {
       tools = [...tools, ...createConnectionInfoTool(client, options.readOnly)];
@@ -186,7 +197,9 @@ async function main(): Promise<void> {
     );
     if (tools.some((t) => t.name === FEEDBACK_TOOL)) instructions.push(FEEDBACK_INSTRUCTIONS);
     if (tools.some((t) => t.category === ServiceCategory.ManagedAgents)) {
-      instructions.push(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS);
+      if (tools.some((t) => t.name === AGENT_SUGGEST_TOOL)) {
+        instructions.push(MANAGED_AGENTS_SUGGESTION_INSTRUCTIONS);
+      }
       instructions.push(MANAGED_AGENTS_INSTRUCTIONS);
     }
 
