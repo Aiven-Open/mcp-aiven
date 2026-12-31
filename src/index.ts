@@ -223,6 +223,7 @@ async function main(): Promise<void> {
       scopes: ['projects', 'services', 'accounts:read'],
       rateLimit: loadHttpMcpRateLimit(),
       readOnly: config.readOnly,
+      writeAllowlist: config.writeAllowlist,
       extraProtection: isExtraProtectionEnabled(),
       edgeAuthSecret: loadEdgeAuthSecret(),
     });
