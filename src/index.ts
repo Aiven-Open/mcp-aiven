@@ -181,6 +181,11 @@ async function main(): Promise<void> {
       const allowed = options.categories;
       tools = tools.filter((t) => allowed.has(t.category));
     }
+    // AIVEN_SERVICES_SCOPE is the operator's limit: ?services_scope= may narrow it, not widen it.
+    if (config.categories) {
+      const serverAllowed = config.categories;
+      tools = tools.filter((t) => serverAllowed.has(t.category));
+    }
     tools = tools.some((t) => t.name === MANAGED_AGENT_CREATE_TOOL)
       ? tools.map(withSuggestHint)
       : tools.filter((t) => t.name !== AGENT_SUGGEST_TOOL);
